@@ -15,6 +15,9 @@ class MediaItem {
   final String originalRelativePath;
   SyncStatus syncStatus;
 
+  /// Favorito (ADR-007, #66): nunca removido automaticamente.
+  bool favorite;
+
   MediaItem({
     required this.id,
     required this.filePath,
@@ -25,6 +28,7 @@ class MediaItem {
     this.source = 'Outros',
     this.originalRelativePath = '',
     this.syncStatus = SyncStatus.pending,
+    this.favorite = false,
   });
 
   bool isEligibleForOffload({int retentionDays = 90, DateTime? referenceTime}) {
@@ -43,6 +47,7 @@ class MediaItem {
         'source': source,
         'originalRelativePath': originalRelativePath,
         'syncStatus': syncStatus.name,
+        'favorite': favorite,
       };
 
   factory MediaItem.fromJson(Map<String, dynamic> json) => MediaItem(
@@ -57,5 +62,6 @@ class MediaItem {
         syncStatus: SyncStatus.values.byName(
           json['syncStatus'] as String? ?? 'pending',
         ),
+        favorite: json['favorite'] as bool? ?? false,
       );
 }

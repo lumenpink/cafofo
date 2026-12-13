@@ -30,6 +30,7 @@ pub struct LocalEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeepReason {
+    Favorite,
     TooRecent,
     PinnedFolder,
     NotConfirmedOnServer,
@@ -38,6 +39,7 @@ pub enum KeepReason {
 impl KeepReason {
     pub fn as_str(&self) -> &'static str {
         match self {
+            KeepReason::Favorite => "favorite",
             KeepReason::TooRecent => "too_recent",
             KeepReason::PinnedFolder => "pinned_folder",
             KeepReason::NotConfirmedOnServer => "not_confirmed_on_server",
@@ -60,7 +62,12 @@ pub fn eligibility(
     now_ms: i64,
     retention_days: i64,
     pins: &[String],
+    favorite: bool,
 ) -> Result<(), KeepReason> {
+    // Favorito mantém indefinidamente (ADR-007, #66): primeira guarda.
+    if favorite {
+        return Err(KeepReason::Favorite);
+    }
     if is_pinned(&entry.path, pins) {
         return Err(KeepReason::PinnedFolder);
     }
@@ -79,8 +86,9 @@ pub fn decide(
     retention_days: i64,
     pins: &[String],
     server_confirmed: bool,
+    favorite: bool,
 ) -> OffloadDecision {
-    let reason = match eligibility(entry, now_ms, retention_days, pins) {
+    let reason = match eligibility(entry, now_ms, retention_days, pins, favorite) {
         Err(reason) => Some(reason),
         Ok(()) if !server_confirmed => Some(KeepReason::NotConfirmedOnServer),
         Ok(()) => None,

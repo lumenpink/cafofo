@@ -303,6 +303,13 @@ impl Database {
              CREATE INDEX IF NOT EXISTS idx_conflicts_user_status
                  ON conflicts(user_id, status);
 
+             CREATE TABLE IF NOT EXISTS favorites (
+                 user_id TEXT NOT NULL,
+                 path TEXT NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 PRIMARY KEY (user_id, path)
+             );
+
              CREATE TABLE IF NOT EXISTS device_settings (
                  user_id TEXT NOT NULL,
                  device_id TEXT NOT NULL,
@@ -1853,6 +1860,46 @@ impl Database {
         } else {
             Ok(crate::offload::DEFAULT_RETENTION_DAYS)
         }
+    }
+
+    // --- Favorito (#66): estado da usuária, sincronizado ---
+
+    pub fn set_favorite(
+        &self,
+        user_id: &str,
+        path: &str,
+        favorite: bool,
+    ) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        if favorite {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64;
+            conn.execute(
+                "INSERT OR IGNORE INTO favorites (user_id, path, created_at)
+                 VALUES (?1, ?2, ?3)",
+                params![user_id, path, now],
+            )?;
+        } else {
+            conn.execute(
+                "DELETE FROM favorites WHERE user_id = ?1 AND path = ?2",
+                params![user_id, path],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn list_favorites(&self, user_id: &str) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT path FROM favorites WHERE user_id = ?1 ORDER BY path ASC")?;
+        let rows = stmt.query_map(params![user_id], |row| row.get::<_, String>(0))?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
     }
 
     pub fn set_retention_days(

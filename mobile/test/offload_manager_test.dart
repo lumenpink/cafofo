@@ -148,5 +148,32 @@ void main() {
       expect(fileDeleted, false);
       expect(result.decisions.single.reason, KeepReason.pinnedFolder);
     });
+
+    test('favorito nunca é removido, mesmo vencido e confirmado', () async {
+      final now = DateTime(2026, 10, 16, 12, 0);
+      final favItem = MediaItem(
+        id: '5',
+        filePath: '/tmp/fav.jpg',
+        fileName: 'fav.jpg',
+        fileSize: 2048,
+        createdAt: now.subtract(const Duration(days: 365)),
+        sha256: 'hash_fav',
+        favorite: true,
+      );
+      final mockApi = MockApiClient(existingHashes: {'hash_fav'});
+      final manager = OffloadManager(config: config, apiClient: mockApi);
+      bool fileDeleted = false;
+      final result = await manager.processOffload(
+        [favItem],
+        referenceTime: now,
+        fileDeleter: (_) {
+          fileDeleted = true;
+          return true;
+        },
+      );
+      expect(result.offloadedCount, 0);
+      expect(fileDeleted, false);
+      expect(result.decisions.single.reason, KeepReason.favorite);
+    });
   });
 }

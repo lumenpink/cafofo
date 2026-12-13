@@ -12,6 +12,7 @@ class GalleryPage extends StatefulWidget {
   final VoidCallback? onTriggerSync;
   final VoidCallback? onRefresh;
   final VoidCallback? onOpenSettings;
+  final ValueChanged<MediaItem>? onToggleFavorite;
 
   const GalleryPage({
     super.key,
@@ -23,6 +24,7 @@ class GalleryPage extends StatefulWidget {
     this.onTriggerSync,
     this.onRefresh,
     this.onOpenSettings,
+    this.onToggleFavorite,
   });
 
   @override
@@ -280,6 +282,24 @@ class _GalleryPageState extends State<GalleryPage> {
                                 ),
                               ),
                             ),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            child: IconButton(
+                              icon: Icon(
+                                item.favorite ? Icons.star : Icons.star_border,
+                                color: item.favorite
+                                    ? Colors.amber
+                                    : Colors.white70,
+                              ),
+                              tooltip: item.favorite
+                                  ? 'Desfavoritar'
+                                  : 'Favoritar (mantém no dispositivo)',
+                              onPressed: widget.onToggleFavorite == null
+                                  ? null
+                                  : () => widget.onToggleFavorite!(item),
+                            ),
+                          ),
                           if (item.syncStatus == SyncStatus.offloaded)
                             Positioned(
                               top: 4,
