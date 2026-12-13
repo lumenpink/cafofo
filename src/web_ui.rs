@@ -528,6 +528,7 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
       MOCAMBO
       <span>Cofre Soberano & WebDAV</span>
     </div>
+    <nav><a href="/conflitos" style="color: var(--accent);">Conflitos</a></nav>
     <div class="search-box">
       <input type="text" id="search-input" placeholder="Buscar texto (FTS5) ou imagens semânticas...">
       <button id="search-btn">Buscar</button>
@@ -699,3 +700,68 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
 </body>
 </html>
 "#;
+
+/// Tela de conflitos (#60): o que colidiu, qual venceu e por quê,
+/// baixar perdedora, restaurar, descartar. Dados via /api/sync/conflicts.
+pub async fn conflicts_page_handler() -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    (StatusCode::OK, headers, CONFLICTS_HTML).into_response()
+}
+
+const CONFLICTS_HTML: &str = r#"<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mocambo — Conflitos</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #8884; padding: .5rem; text-align: left; vertical-align: top; }
+  button { margin-right: .4rem; cursor: pointer; }
+  .muted { opacity: .7; font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>Conflitos</h1>
+<p>Em conflito vence o horário de edição declarado mais recente.
+A cópia perdedora fica só aqui no servidor — nada de arquivo de
+conflito nos dispositivos. <a href="/">Voltar ao cofre</a></p>
+<div id="lista">Carregando...</div>
+<script>
+function fmt(ms) { return ms ? new Date(ms).toLocaleString('pt-BR') : '-'; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+async function acao(id, verbo) {
+  if (verbo === 'discard' && !confirm('Descartar a cópia perdedora? Não dá para desfazer.')) return;
+  const res = await fetch('/api/sync/conflicts/' + id + '/' + verbo, { method: 'POST' });
+  if (!res.ok) alert('Falhou: ' + res.status);
+  carregar();
+}
+async function carregar() {
+  const res = await fetch('/api/sync/conflicts');
+  const data = await res.json();
+  const el = document.getElementById('lista');
+  if (!data.conflicts.length) { el.innerHTML = '<p>Nenhum conflito. 🎉</p>'; return; }
+  let html = '<table><tr><th>Arquivo</th><th>Vencedora</th><th>Perdedora (só no servidor)</th><th>Status</th><th>Ações</th></tr>';
+  for (const c of data.conflicts) {
+    html += '<tr><td>' + esc(c.path) + (c.device_id ? '<div class="muted">dispositivo: ' + esc(c.device_id) + '</div>' : '') + '</td>'
+      + '<td>editada ' + fmt(c.winner_declared_mtime) + '<div class="muted">chegou ' + fmt(c.winner_arrived_at) + '</div></td>'
+      + '<td>editada ' + fmt(c.loser_declared_mtime) + '<div class="muted">chegou ' + fmt(c.loser_arrived_at) + '</div></td>'
+      + '<td>' + esc(c.status) + '</td><td>'
+      + (c.status === 'pending'
+          ? '<a href="/api/sync/conflicts/' + c.id + '/loser"><button>Baixar perdedora</button></a>'
+            + '<button onclick="acao(' + c.id + ',\'restore\')">Restaurar</button>'
+            + '<button onclick="acao(' + c.id + ',\'discard\')">Descartar</button>'
+          : '')
+      + '</td></tr>';
+  }
+  el.innerHTML = html + '</table>';
+}
+carregar();
+</script>
+</body>
+</html>"#;
