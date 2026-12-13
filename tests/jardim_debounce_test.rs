@@ -45,16 +45,28 @@ endpoint = "http://127.0.0.1:9/rebuild"
     assert!(rule.command.is_none());
 
     // Recursivo, qualquer usuária.
-    assert_eq!(cfg.match_debounce_rules("users/lumen/Base/nota.md").len(), 1);
     assert_eq!(
-        cfg.match_debounce_rules("users/lisi/Base/sub/pasta/nota.md").len(),
+        cfg.match_debounce_rules("users/lumen/Base/nota.md").len(),
+        1
+    );
+    assert_eq!(
+        cfg.match_debounce_rules("users/lisi/Base/sub/pasta/nota.md")
+            .len(),
         1
     );
     // Fora da pasta, lixo temporário e .git não disparam.
-    assert!(cfg.match_debounce_rules("users/lumen/Outra/nota.md").is_empty());
-    assert!(cfg.match_debounce_rules("users/lumen/BaseBase/nota.md").is_empty());
-    assert!(cfg.match_debounce_rules("users/lumen/Base/nota.md.tmp").is_empty());
-    assert!(cfg.match_debounce_rules("users/lumen/Base/.git/HEAD").is_empty());
+    assert!(cfg
+        .match_debounce_rules("users/lumen/Outra/nota.md")
+        .is_empty());
+    assert!(cfg
+        .match_debounce_rules("users/lumen/BaseBase/nota.md")
+        .is_empty());
+    assert!(cfg
+        .match_debounce_rules("users/lumen/Base/nota.md.tmp")
+        .is_empty());
+    assert!(cfg
+        .match_debounce_rules("users/lumen/Base/.git/HEAD")
+        .is_empty());
     assert!(cfg.match_debounce_rules("shared/x/Base/nota.md").is_empty());
     // Pasta de debounce não é caixa de entrada nem protegida.
     assert!(!cfg.is_pipeline_inbox_path("users/lumen/Base/nota.md"));
@@ -150,8 +162,11 @@ endpoint = "{endpoint}"
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
-    assert!(dav(&app, "MKCOL", "/dav/Base", "").await.is_success());
-    assert!(dav(&app, "PUT", "/dav/Base/nota.md", "# oi").await.is_success());
+    // auto_create provisiona Base/ na primeira requisição.
+    assert!(dav(&app, "PROPFIND", "/dav/", "").await.is_success());
+    assert!(dav(&app, "PUT", "/dav/Base/nota.md", "# oi")
+        .await
+        .is_success());
     // Segunda alteração dentro da janela empurra o disparo.
     tokio::time::sleep(Duration::from_millis(1200)).await;
     assert!(dav(&app, "PUT", "/dav/Base/outra.md", "# de novo")
@@ -203,10 +218,17 @@ max_attempts = 1
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
-    assert!(dav(&app, "MKCOL", "/dav/Base", "").await.is_success());
-    assert!(dav(&app, "PUT", "/dav/Base/fica.md", "fica").await.is_success());
-    assert!(dav(&app, "PUT", "/dav/Base/sai.md", "sai").await.is_success());
-    assert!(dav(&app, "DELETE", "/dav/Base/sai.md", "").await.is_success());
+    // auto_create provisiona Base/ na primeira requisição.
+    assert!(dav(&app, "PROPFIND", "/dav/", "").await.is_success());
+    assert!(dav(&app, "PUT", "/dav/Base/fica.md", "fica")
+        .await
+        .is_success());
+    assert!(dav(&app, "PUT", "/dav/Base/sai.md", "sai")
+        .await
+        .is_success());
+    assert!(dav(&app, "DELETE", "/dav/Base/sai.md", "")
+        .await
+        .is_success());
 
     let failed = wait_for(
         || {
@@ -244,8 +266,11 @@ command = ["sh", "-c", "printf '%s|%s|%s' \"$MOCAMBO_PIPELINE_ID\" \"$MOCAMBO_US
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
-    assert!(dav(&app, "MKCOL", "/dav/Base", "").await.is_success());
-    assert!(dav(&app, "PUT", "/dav/Base/nota.md", "# oi").await.is_success());
+    // auto_create provisiona Base/ na primeira requisição.
+    assert!(dav(&app, "PROPFIND", "/dav/", "").await.is_success());
+    assert!(dav(&app, "PUT", "/dav/Base/nota.md", "# oi")
+        .await
+        .is_success());
 
     let done = wait_for(|| marker.is_file(), Duration::from_secs(6)).await;
     assert!(done, "comando deve rodar após o silêncio");

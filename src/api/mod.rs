@@ -468,6 +468,13 @@ async fn dedup_file_handler(
             .into_response();
     }
 
+    // #64: arquivo novo na base via dedup também é alteração.
+    crate::pipelines::note_server_change(
+        &state.db,
+        &state.config.pipelines,
+        &canonical_target,
+        None,
+    );
     (
         StatusCode::CREATED,
         Json(json!({
@@ -1631,6 +1638,15 @@ async fn sync_upload_handler(
         device.as_deref(),
     ) {
         Ok(out) => {
+            // #64: só upload aceito/vencedor altera a base no servidor.
+            if !matches!(out.outcome, "lost" | "tombstoned") {
+                crate::pipelines::note_server_change(
+                    &state.db,
+                    &state.config.pipelines,
+                    &format!("users/{}/{}", identity.user_id, rel),
+                    None,
+                );
+            }
             let status = match out.outcome {
                 "lost" => StatusCode::CONFLICT,
                 "tombstoned" => StatusCode::GONE,
@@ -2062,6 +2078,13 @@ async fn delete_everywhere_handler(
         device_id,
     ) {
         Ok((tombstone, shares)) => {
+            // #64: apagar em todos altera a base no servidor.
+            crate::pipelines::note_server_change(
+                &state.db,
+                &state.config.pipelines,
+                &format!("users/{}/{}", identity.user_id, rel),
+                None,
+            );
             for share in shares {
                 let _ = state.db.revoke_share(&share.token);
                 let fuxico = state.fuxico.clone();
