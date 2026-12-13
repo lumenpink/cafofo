@@ -3,6 +3,7 @@ package `in`.twolp.mocambo
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.DocumentsContract
 import androidx.annotation.NonNull
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -12,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "in.twolp.mocambo/permissions"
+    private val DOCUMENTS_CHANNEL = "in.twolp.mocambo/documents"
     private val PERMISSIONS_REQUEST_CODE = 4242
     private var pendingResult: MethodChannel.Result? = null
 
@@ -46,6 +48,23 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // DocumentsProvider (#62): o Flutter avisa que a configuração
+        // mudou; quem lê os dados é o provedor, direto do config.json.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOCUMENTS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "notifyChanged" -> {
+                        contentResolver.notifyChange(
+                            DocumentsContract.buildRootsUri(
+                                MocamboDocumentsProvider.AUTHORITY
+                            ),
+                            null
+                        )
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun getRequiredStoragePermissions(): Array<String> {
