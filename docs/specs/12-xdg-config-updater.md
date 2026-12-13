@@ -1,7 +1,7 @@
 # Especificação — Ticket #12: conformidade XDG e entrega via Banca (fatia entregue + plano do resto)
 
 - **Ticket**: [#12](https://gambi.2lp.in/lumen/mocambo/issues/12)
-- **Data**: 2026-12-13 (avaliação e fatia barata)
+- **Data**: 2026-12-13 (avaliação e fatia barata; segunda fatia no mesmo dia)
 
 ## Avaliação honesta do escopo
 
@@ -19,10 +19,10 @@ O ticket mistura três frentes. Estado em 2026-12-13:
 2. **Configuração XDG + subcomandos `config`**: não existia. É a fatia
    barata e autocontida — **entregue aqui**.
 3. **Auto-atualização atômica** (`update`/`check-update`, checagem no
-   startup, `auto_update`): depende de um manifesto de versões da
-   Banca que ainda não existe (URL/formato/sha256 por canal). Sem ele,
-   qualquer updater seria invenção de contrato. **Não entregue**;
-   plano nomeado abaixo. O ticket permanece aberto por 1 (retenção) e 3.
+   startup, `auto_update`): dependia de um manifesto de versões da
+   Banca que não existia. **Contrato desenhado e updater entregue**
+   na segunda fatia (abaixo). O ticket permanece aberto só por 1
+   (retenção/exposição no lado da Banca).
 
 ## Fatia entregue
 
@@ -49,21 +49,100 @@ Módulo `src/user_config.rs` + CLI em `src/main.rs`:
   `config set-channel <stable|nightly>`,
   `config set-auto-update <true|false>`. Nenhum sobe o servidor.
 
-## Plano nomeado do resto (ticket aberto)
+## Segunda fatia — manifesto da Banca + updater (entregue)
 
-1. **Manifesto da Banca**: definir e publicar
-   `banca.2lp.in/downloads/mocambo/` com manifesto por canal
-   (versão, URL do artefato, sha256) e retenção 5 stable / 10 nightly
-   (repo da Banca + R2; fora daqui).
-2. **`check-update`**: ler o manifesto do canal efetivo, comparar com
-   a versão atual, gravar `update_check.json` no XDG state, respeitar
-   pin/`--force`.
-3. **`update` atômico**: baixar para temporário no mesmo filesystem de
-   `~/.local/bin/mocambo`, verificar sha256, chmod +x, substituir com
-   backup e rollback automático em erro.
-4. **Startup**: checagem não-bloqueante respeitando `auto_check` +
-   `check_interval_hours`, alerta discreto só em stderr, silêncio se
-   pinado; `auto_update` aplica para o próximo arranque.
+Autorizada pela Lumen em 2026-12-13 ("toca o resto do #12").
+
+### Contrato do manifesto (v1)
+
+Um JSON por canal, servido pela Banca:
+
+- URL: `https://banca.2lp.in/downloads/mocambo/<canal>.json`
+  (`stable.json` / `nightly.json`). A base é configurável por
+  `--base-url` ou env `MOCAMBO_UPDATE_BASE_URL` (testes usam
+  `file://`).
+- Formato (`schema_version: 1`):
+
+```json
+{
+  "schema_version": 1,
+  "project": "mocambo",
+  "channel": "stable",
+  "version": "0.3.0",
+  "published_at": "2026-12-13T18:00:00Z",
+  "artifacts": [
+    {
+      "platform": "linux-amd64",
+      "name": "mocambo-0.3.0-linux-amd64",
+      "url": "https://banca.2lp.in/downloads/mocambo/stable/mocambo-0.3.0-linux-amd64",
+      "sha256": "<hex>",
+      "size": 1234567
+    }
+  ]
+}
+```
+
+- `platform`: `linux-amd64` | `linux-arm64` | `windows-amd64`
+  (mesmos sufixos dos pacotes do CI). O artefato do manifesto é o
+  **binário puro** (sem tar/zip); os pacotes `.tar.gz`/`.zip`
+  continuam existindo para instalação manual.
+- `url` pode ser relativa à base do canal. `sha256` e `size` são
+  obrigatórios: o updater confere os dois antes de instalar.
+- Geração: `mocambo generate-manifest --channel <canal> --version
+  <versão> --dir <dir> [--base-url <url>] [--published-at <rfc3339>]`
+  varre `<dir>` por `mocambo-<versão>-<plataforma>`, calcula
+  sha256/tamanho e escreve `<canal>.json` no mesmo diretório. O job
+  `deploy-banca` do CI passa a copiar os binários puros para
+  `dist/packages/` e gerar o manifesto, que sobe pelo mesmo
+  `cccp package upload` dos demais artefatos.
+- **Fora deste repo (passo nomeado)**: a Banca expor os pacotes em
+  `downloads/mocambo/` e aplicar a retenção 5 stable / 10 nightly
+  (serviço da Banca + R2). Sem isso o updater não encontra manifesto
+  em produção, mas todo o caminho é exercitável com `file://`.
+
+### Comparação de versões
+
+Núcleo numérico (`0.3.0`) comparado componente a componente; sufixo
+`-dev.<n>` ordena antes da release do mesmo núcleo e entre devs pelo
+`<n>`; metadado de build (`+...`) é ignorado. Suficiente para o
+versionamento CCCP deste repo; não é um SemVer completo.
+
+### `check-update`
+
+`mocambo check-update [--channel <canal>] [--force] [--base-url <url>]`:
+
+- Resolve o canal pela precedência flag > `MOCAMBO_CHANNEL` > config
+  > stable, baixa o manifesto, compara com a versão compilada e grava
+  `$XDG_STATE_HOME/mocambo/update_check.json` (gravação atômica):
+  `checked_at_unix`, `channel`, `current_version`, `latest_version`,
+  `update_available`, `pinned`.
+- Pinado sem `--force`: registra o estado com `update_available =
+  false` e avisa que o pin bloqueia. Não baixa artefato.
+
+### `update` atômico
+
+`mocambo update [--channel <canal>] [--force] [--base-url <url>]`:
+
+- Destino: `~/.local/bin/mocambo` (override de teste:
+  `MOCAMBO_INSTALL_PATH`). Pin bloqueia sem `--force` (erro).
+- Baixa o artefato da plataforma atual, confere `size` e `sha256`
+  **antes** de tocar no destino; divergência aborta sem alterar nada.
+- Instala: temporário no mesmo diretório do destino, chmod 755
+  (Unix), backup do binário atual em `mocambo.bak`, rename sobre o
+  destino e sanidade pós-instalação (`<destino> --version`). Qualquer
+  falha depois do backup restaura o backup (rollback) e remove o
+  temporário.
+
+### Startup
+
+Na subida do servidor (não nos subcomandos de CLI): se `auto_check`
+ligado, não pinado e o intervalo `check_interval_hours` desde o
+último `update_check.json` venceu, uma thread destacada faz a
+checagem (timeout curto, erros engolidos), grava o estado e, havendo
+versão mais nova, emite **um** alerta discreto em stderr. Com
+`auto_update = true`, a mesma thread aplica o update — o processo em
+execução não é afetado; vale para o próximo arranque. Nada disso
+bloqueia a subida.
 
 ## Validação
 
