@@ -17,11 +17,11 @@ fn favorito_nunca_remove_automaticamente() {
         created_at_ms: now - 365 * DAY_MS,
     };
     // Vencido e confirmado, mas favorito: mantém indefinidamente.
-    let d = decide(&entry, now, 90, &[], true, true);
+    let d = decide(&entry, now, 90, &[], true, true, false);
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::Favorite));
     // Desfavoritado: volta ao regime do #65 e remove.
-    let d = decide(&entry, now, 90, &[], true, false);
+    let d = decide(&entry, now, 90, &[], true, false, false);
     assert!(d.remove);
     assert_eq!(d.reason, None);
 }

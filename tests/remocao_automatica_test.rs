@@ -31,6 +31,7 @@ fn motor_remocao_guardas_e_motivos() {
         &pins,
         true,
         false,
+        false,
     );
     assert!(d.remove);
     assert_eq!(d.reason, None);
@@ -41,6 +42,7 @@ fn motor_remocao_guardas_e_motivos() {
         now,
         90,
         &pins,
+        false,
         false,
         false,
     );
@@ -55,6 +57,7 @@ fn motor_remocao_guardas_e_motivos() {
         &pins,
         true,
         false,
+        false,
     );
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::PinnedFolder));
@@ -67,6 +70,7 @@ fn motor_remocao_guardas_e_motivos() {
         &pins,
         true,
         false,
+        false,
     );
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::TooRecent));
@@ -78,6 +82,7 @@ fn motor_remocao_guardas_e_motivos() {
         30,
         &pins,
         true,
+        false,
         false,
     );
     assert!(d.remove);

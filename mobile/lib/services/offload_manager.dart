@@ -10,6 +10,7 @@ enum KeepReason {
   favorite,
   tooRecent,
   pinnedFolder,
+  pendingChange,
   notConfirmedOnServer,
 }
 
@@ -18,6 +19,7 @@ extension KeepReasonName on KeepReason {
         KeepReason.favorite => 'favorite',
         KeepReason.tooRecent => 'too_recent',
         KeepReason.pinnedFolder => 'pinned_folder',
+        KeepReason.pendingChange => 'pending_change',
         KeepReason.notConfirmedOnServer => 'not_confirmed_on_server',
       };
 }
