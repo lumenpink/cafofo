@@ -137,6 +137,30 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           fi
 
+          # #12: binários puros + manifesto da Banca v1 (o updater
+          # baixa o binário puro do canal; tar/zip seguem para
+          # instalação manual). A Banca expõe dist/packages em
+          # downloads/mocambo/ e aplica a retenção 5/10 (lado dela).
+          if [ -f target/x86_64-unknown-linux-musl/release/mocambo ]; then
+            cp target/x86_64-unknown-linux-musl/release/mocambo \
+              "dist/packages/mocambo-${VERSION}-linux-amd64"
+          fi
+          if [ -f target/aarch64-unknown-linux-musl/release/mocambo ]; then
+            cp target/aarch64-unknown-linux-musl/release/mocambo \
+              "dist/packages/mocambo-${VERSION}-linux-arm64"
+          fi
+          if [ -f target/x86_64-pc-windows-gnu/release/mocambo.exe ]; then
+            cp target/x86_64-pc-windows-gnu/release/mocambo.exe \
+              "dist/packages/mocambo-${VERSION}-windows-amd64"
+          fi
+          if [ -x "dist/packages/mocambo-${VERSION}-linux-amd64" ]; then
+            "dist/packages/mocambo-${VERSION}-linux-amd64" generate-manifest \
+              --channel "${{ steps.meta.outputs.channel }}" \
+              --version "$VERSION" \
+              --dir dist/packages \
+              --base-url https://banca.2lp.in/downloads/mocambo
+          fi
+
           cd dist/packages
           sha256sum * > SHA256SUMS
           cd "$GITHUB_WORKSPACE"

@@ -13,6 +13,7 @@ pub mod s3;
 pub mod service_tokens;
 pub mod sync;
 pub mod tombstones;
+pub mod updater;
 pub mod user_config;
 pub mod vision;
 pub mod web_ui;
