@@ -142,6 +142,17 @@ pub struct ConflictRecord {
     pub created_at: i64,
 }
 
+/// Apagar em todos (#67): marca que impede ressurreição offline.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TombstoneRecord {
+    pub user_id: String,
+    pub path: String,
+    pub sha256: Option<String>,
+    pub deleted_at: i64,
+    pub expires_at: i64,
+    pub device_id: Option<String>,
+}
+
 /// (sha256, declared_mtime, arrived_at, mtime) — #60.
 pub type FileSyncMeta = (String, Option<i64>, Option<i64>, i64);
 
@@ -302,6 +313,24 @@ impl Database {
 
              CREATE INDEX IF NOT EXISTS idx_conflicts_user_status
                  ON conflicts(user_id, status);
+
+             CREATE TABLE IF NOT EXISTS tombstones (
+                 user_id TEXT NOT NULL,
+                 path TEXT NOT NULL,
+                 sha256 TEXT,
+                 deleted_at INTEGER NOT NULL,
+                 expires_at INTEGER NOT NULL,
+                 device_id TEXT,
+                 PRIMARY KEY (user_id, path)
+             );
+
+             CREATE TABLE IF NOT EXISTS tombstone_acks (
+                 user_id TEXT NOT NULL,
+                 path TEXT NOT NULL,
+                 device_id TEXT NOT NULL,
+                 acked_at INTEGER NOT NULL,
+                 PRIMARY KEY (user_id, path, device_id)
+             );
 
              CREATE TABLE IF NOT EXISTS favorites (
                  user_id TEXT NOT NULL,
@@ -1860,6 +1889,151 @@ impl Database {
         } else {
             Ok(crate::offload::DEFAULT_RETENTION_DAYS)
         }
+    }
+
+    // --- Apagar em todos (#67): tombstones ---
+
+    fn purge_expired_tombstones_tx(conn: &Connection, now_ms: i64) -> Result<(), rusqlite::Error> {
+        conn.execute(
+            "DELETE FROM tombstone_acks WHERE (user_id, path) IN
+             (SELECT user_id, path FROM tombstones WHERE expires_at <= ?1)",
+            params![now_ms],
+        )?;
+        conn.execute(
+            "DELETE FROM tombstones WHERE expires_at <= ?1",
+            params![now_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn create_tombstone(
+        &self,
+        user_id: &str,
+        path: &str,
+        sha256: Option<&str>,
+        deleted_at: i64,
+        expires_at: i64,
+        device_id: Option<&str>,
+    ) -> Result<TombstoneRecord, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO tombstones (user_id, path, sha256, deleted_at, expires_at, device_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(user_id, path) DO UPDATE SET
+                 sha256 = excluded.sha256,
+                 deleted_at = excluded.deleted_at,
+                 expires_at = excluded.expires_at,
+                 device_id = excluded.device_id",
+            params![user_id, path, sha256, deleted_at, expires_at, device_id],
+        )?;
+        // Quem apagou já confirmou por construção.
+        if let Some(device) = device_id {
+            conn.execute(
+                "INSERT OR REPLACE INTO tombstone_acks (user_id, path, device_id, acked_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![user_id, path, device, deleted_at],
+            )?;
+        }
+        Ok(TombstoneRecord {
+            user_id: user_id.to_string(),
+            path: path.to_string(),
+            sha256: sha256.map(|s| s.to_string()),
+            deleted_at,
+            expires_at,
+            device_id: device_id.map(|s| s.to_string()),
+        })
+    }
+
+    /// Tombstone vigente do caminho; expirado é expurgado e some.
+    pub fn get_tombstone(
+        &self,
+        user_id: &str,
+        path: &str,
+        now_ms: i64,
+    ) -> Result<Option<TombstoneRecord>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        Self::purge_expired_tombstones_tx(&conn, now_ms)?;
+        let mut stmt = conn.prepare(
+            "SELECT user_id, path, sha256, deleted_at, expires_at, device_id
+             FROM tombstones WHERE user_id = ?1 AND path = ?2 LIMIT 1",
+        )?;
+        let mut rows = stmt.query(params![user_id, path])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(TombstoneRecord {
+                user_id: row.get(0)?,
+                path: row.get(1)?,
+                sha256: row.get(2)?,
+                deleted_at: row.get(3)?,
+                expires_at: row.get(4)?,
+                device_id: row.get(5)?,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn list_pending_tombstones(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        now_ms: i64,
+    ) -> Result<Vec<TombstoneRecord>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        Self::purge_expired_tombstones_tx(&conn, now_ms)?;
+        let mut stmt = conn.prepare(
+            "SELECT t.user_id, t.path, t.sha256, t.deleted_at, t.expires_at, t.device_id
+             FROM tombstones t
+             WHERE t.user_id = ?1 AND NOT EXISTS (
+                 SELECT 1 FROM tombstone_acks a
+                 WHERE a.user_id = t.user_id AND a.path = t.path AND a.device_id = ?2)
+             ORDER BY t.path ASC",
+        )?;
+        let rows = stmt.query_map(params![user_id, device_id], |row| {
+            Ok(TombstoneRecord {
+                user_id: row.get(0)?,
+                path: row.get(1)?,
+                sha256: row.get(2)?,
+                deleted_at: row.get(3)?,
+                expires_at: row.get(4)?,
+                device_id: row.get(5)?,
+            })
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    pub fn ack_tombstones(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        paths: &[String],
+        now_ms: i64,
+    ) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        for path in paths {
+            conn.execute(
+                "INSERT OR REPLACE INTO tombstone_acks (user_id, path, device_id, acked_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![user_id, path, device_id, now_ms],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_tombstone(&self, user_id: &str, path: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM tombstone_acks WHERE user_id = ?1 AND path = ?2",
+            params![user_id, path],
+        )?;
+        conn.execute(
+            "DELETE FROM tombstones WHERE user_id = ?1 AND path = ?2",
+            params![user_id, path],
+        )?;
+        Ok(())
     }
 
     // --- Favorito (#66): estado da usuária, sincronizado ---

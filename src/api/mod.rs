@@ -124,7 +124,12 @@ pub fn router(state: AppState) -> Router {
             "/api/sync/retention",
             get(get_retention_handler).put(set_retention_handler),
         )
-        .route("/api/sync/files/{*path}", put(sync_upload_handler))
+        .route(
+            "/api/sync/files/{*path}",
+            put(sync_upload_handler).delete(delete_everywhere_handler),
+        )
+        .route("/api/sync/tombstones", get(list_tombstones_handler))
+        .route("/api/sync/tombstones/ack", post(ack_tombstones_handler))
         .route("/api/sync/conflicts", get(list_conflicts_handler))
         .route(
             "/api/sync/conflicts/{id}/loser",
@@ -308,6 +313,33 @@ async fn dedup_file_handler(
             .into_response();
     }
 
+    // Anti-ressurreição (#67): dedup não religa caminho apagado em todos.
+    {
+        let raw_candidate = payload
+            .storage_path
+            .trim_start_matches('/')
+            .trim_start_matches("dav/")
+            .trim_start_matches('/');
+        let rel_candidate = raw_candidate
+            .strip_prefix(&format!("users/{}/", identity.user_id))
+            .unwrap_or(raw_candidate);
+        if let Some(rel) = crate::sync::normalize_rel_path(rel_candidate) {
+            if state
+                .db
+                .get_tombstone(&identity.user_id, &rel, crate::conflicts::now_ms())
+                .ok()
+                .flatten()
+                .is_some()
+            {
+                return (
+                    StatusCode::GONE,
+                    Json(json!({"error": "arquivo apagado em todos os dispositivos", "outcome": "tombstoned", "path": rel})),
+                )
+                    .into_response();
+            }
+        }
+    }
+
     let existing = match state.db.get_file_by_hash(&payload.sha256) {
         Ok(Some(rec)) => rec,
         Ok(None) => {
@@ -333,7 +365,6 @@ async fn dedup_file_handler(
         .trim_start_matches('/')
         .trim_start_matches("dav/")
         .trim_start_matches('/');
-
     let canonical_target = if let Some(after_shared) =
         target_clean.strip_prefix(&format!("{}/", SHARED_MOUNT_NAME))
     {
@@ -1503,6 +1534,24 @@ async fn sync_manifest_handler(
         .db
         .list_pinned_folders(&identity.user_id, &query.device_id)
         .unwrap_or_default();
+    let tombstones: Vec<_> = state
+        .db
+        .list_pending_tombstones(
+            &identity.user_id,
+            &query.device_id,
+            crate::conflicts::now_ms(),
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .map(|t| {
+            json!({
+                "path": t.path,
+                "sha256": t.sha256,
+                "deleted_at": t.deleted_at,
+                "expires_at": t.expires_at,
+            })
+        })
+        .collect();
     let favorites = state
         .db
         .list_favorites(&identity.user_id)
@@ -1531,7 +1580,7 @@ async fn sync_manifest_handler(
         .collect();
     (
         StatusCode::OK,
-        Json(json!({"device_id": query.device_id, "pinned": pinned, "retention_days": retention_days, "favorites": favorites, "files": files})),
+        Json(json!({"device_id": query.device_id, "pinned": pinned, "retention_days": retention_days, "favorites": favorites, "tombstones": tombstones, "files": files})),
     )
         .into_response()
 }
@@ -1566,9 +1615,8 @@ async fn sync_upload_handler(
         )
             .into_response();
     };
-    let declared = header_str(&headers, "x-mocambo-declared-mtime")
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or_else(crate::conflicts::now_ms);
+    let declared =
+        header_str(&headers, "x-mocambo-declared-mtime").and_then(|v| v.parse::<i64>().ok());
     let base = header_str(&headers, "x-mocambo-base-sha256");
     let device = header_str(&headers, "x-mocambo-device-id");
     audit_service_token(&state.db, &identity, "PUT /api/sync/files", Some(&rel));
@@ -1583,10 +1631,10 @@ async fn sync_upload_handler(
         device.as_deref(),
     ) {
         Ok(out) => {
-            let status = if out.outcome == "lost" {
-                StatusCode::CONFLICT
-            } else {
-                StatusCode::OK
+            let status = match out.outcome {
+                "lost" => StatusCode::CONFLICT,
+                "tombstoned" => StatusCode::GONE,
+                _ => StatusCode::OK,
             };
             (
                 status,
@@ -1941,6 +1989,190 @@ async fn set_favorite_response(
         Ok(()) => (
             StatusCode::OK,
             Json(json!({"path": path, "favorite": favorite})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+// --- Apagar em todos (#67) ---
+
+#[derive(Debug, Deserialize)]
+pub struct DeleteEverywhereQuery {
+    pub confirm: Option<String>,
+    pub device_id: Option<String>,
+}
+
+async fn delete_everywhere_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Path(path): Path<String>,
+    Query(query): Query<DeleteEverywhereQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let Some(rel) = crate::sync::normalize_rel_path(&path) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "caminho inválido"})),
+        )
+            .into_response();
+    };
+    if rel.starts_with(&format!("{}/", SHARED_MOUNT_NAME)) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": "apagar em todos não vale para pasta compartilhada"})),
+        )
+            .into_response();
+    }
+    // Confirmação de escopo obrigatória: sem ela, nada é apagado.
+    if query.confirm.as_deref() != Some("all") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "confirmação de escopo obrigatória: isto apaga do servidor e de todos os dispositivos (diferente de remover só deste dispositivo). Repita com ?confirm=all",
+                "scope": "server_and_all_devices",
+                "path": rel,
+            })),
+        )
+            .into_response();
+    }
+    let device_id = query.device_id.as_deref().filter(|d| valid_device_id(d));
+    audit_service_token(
+        &state.db,
+        &identity,
+        "DELETE /api/sync/files (apagar em todos)",
+        Some(&rel),
+    );
+    match crate::tombstones::delete_everywhere(
+        &state.db,
+        &state.config.storage_dir,
+        &identity.user_id,
+        &rel,
+        device_id,
+    ) {
+        Ok((tombstone, shares)) => {
+            for share in shares {
+                let _ = state.db.revoke_share(&share.token);
+                let fuxico = state.fuxico.clone();
+                let slug = share.fuxico_slug.clone();
+                tokio::spawn(async move {
+                    let _ = fuxico.revoke_share(&slug).await;
+                });
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "deleted": rel,
+                    "scope": "server_and_all_devices",
+                    "tombstone_deleted_at": tombstone.deleted_at,
+                    "tombstone_expires_at": tombstone.expires_at,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"error": e}))).into_response(),
+    }
+}
+
+async fn list_tombstones_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<PinnedQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if !valid_device_id(&query.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    match state.db.list_pending_tombstones(
+        &identity.user_id,
+        &query.device_id,
+        crate::conflicts::now_ms(),
+    ) {
+        Ok(list) => {
+            let items: Vec<_> = list
+                .into_iter()
+                .map(|t| {
+                    json!({
+                        "path": t.path,
+                        "sha256": t.sha256,
+                        "deleted_at": t.deleted_at,
+                        "expires_at": t.expires_at,
+                    })
+                })
+                .collect();
+            (
+                StatusCode::OK,
+                Json(json!({"device_id": query.device_id, "tombstones": items})),
+            )
+                .into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AckTombstonesPayload {
+    pub device_id: String,
+    pub paths: Vec<String>,
+}
+
+async fn ack_tombstones_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Json(payload): Json<AckTombstonesPayload>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    if !valid_device_id(&payload.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    let paths: Vec<String> = payload
+        .paths
+        .iter()
+        .filter_map(|p| crate::sync::normalize_rel_path(p))
+        .collect();
+    match state.db.ack_tombstones(
+        &identity.user_id,
+        &payload.device_id,
+        &paths,
+        crate::conflicts::now_ms(),
+    ) {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({"device_id": payload.device_id, "acked": paths})),
         )
             .into_response(),
         Err(e) => (

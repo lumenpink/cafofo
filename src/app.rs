@@ -95,8 +95,7 @@ pub async fn create_app(
                     .headers()
                     .get("x-mocambo-declared-mtime")
                     .and_then(|v| v.to_str().ok())
-                    .and_then(|v| v.parse::<i64>().ok())
-                    .unwrap_or_else(crate::conflicts::now_ms);
+                    .and_then(|v| v.parse::<i64>().ok());
                 let base = req
                     .headers()
                     .get("x-mocambo-base-sha256")
@@ -128,10 +127,10 @@ pub async fn create_app(
                     device.as_deref(),
                 ) {
                     Ok(out) => {
-                        let status = if out.outcome == "lost" {
-                            StatusCode::CONFLICT
-                        } else {
-                            StatusCode::OK
+                        let status = match out.outcome {
+                            "lost" => StatusCode::CONFLICT,
+                            "tombstoned" => StatusCode::GONE,
+                            _ => StatusCode::OK,
                         };
                         (
                             status,
@@ -146,6 +145,38 @@ pub async fn create_app(
                     }
                     Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
                 };
+            }
+            // Anti-ressurreição (#67) no WebDAV genérico (upload de
+            // mídia do app é esse caminho): PUT em caminho com
+            // tombstone só passa como recriação declarada posterior.
+            if req.method().as_str() == "PUT"
+                && !rel_dav.starts_with(crate::webdav::SHARED_MOUNT_NAME)
+                && !rel_dav.is_empty()
+            {
+                if let Some(rel) = crate::sync::normalize_rel_path(&percent_decode(rel_dav)) {
+                    if let Ok(Some(tombstone)) =
+                        db.get_tombstone(&identity.user_id, &rel, crate::conflicts::now_ms())
+                    {
+                        let declared = req
+                            .headers()
+                            .get("x-mocambo-declared-mtime")
+                            .and_then(|v| v.to_str().ok())
+                            .and_then(|v| v.parse::<i64>().ok());
+                        if crate::tombstones::recreation_allowed(&tombstone, declared) {
+                            let _ = db.clear_tombstone(&identity.user_id, &rel);
+                        } else {
+                            return (
+                                StatusCode::GONE,
+                                axum::Json(serde_json::json!({
+                                    "outcome": "tombstoned",
+                                    "error": "arquivo apagado em todos os dispositivos",
+                                    "path": rel,
+                                })),
+                            )
+                                .into_response();
+                        }
+                    }
+                }
             }
             if matches!(req.method().as_str(), "DELETE" | "MOVE")
                 && (is_protected_virtual_dav_root(rel_dav)

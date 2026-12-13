@@ -610,14 +610,27 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
             iconHtml = `<img class="item-thumb" src="/raw${encodeURI(item.path)}" loading="lazy" alt="${escapeHtml(item.name)}">`;
           }
 
+          const trashHtml = item.is_dir ? '' :
+            `<button class="del-btn" title="Apagar em todos os dispositivos" style="background:none;border:none;font-size:1.1rem;cursor:pointer;color:var(--danger);">🗑</button>`;
           const starHtml = item.is_dir ? '' :
             `<button class="fav-btn" title="${item.favorite ? 'Desfavoritar' : 'Favoritar (mantém no dispositivo)'}" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:${item.favorite ? 'var(--amber)' : 'var(--text-muted)'};">${item.favorite ? '★' : '☆'}</button>`;
           card.innerHTML = `
             ${iconHtml}
             <div class="item-name">${escapeHtml(item.name)}</div>
             <div class="item-meta">${item.is_dir ? 'Pasta' : formatBytes(item.size)}</div>
-            ${starHtml}
+            <div>${starHtml}${trashHtml}</div>
           `;
+          const delBtn = card.querySelector('.del-btn');
+          if (delBtn) {
+            delBtn.onclick = async (ev) => {
+              ev.stopPropagation();
+              const rel = item.path.replace(/^\//, '');
+              if (!confirm('Apagar "' + item.name + '" do servidor e de TODOS os dispositivos?\n\nIsto é diferente de remover só deste aparelho: some de todo lugar e não tem volta.')) return;
+              const res = await fetch('/api/sync/files/' + rel.split('/').map(encodeURIComponent).join('/') + '?confirm=all&device_id=web', { method: 'DELETE' });
+              if (res.ok) loadDirectory(currentPath);
+              else alert('Falhou ao apagar: ' + res.status);
+            };
+          }
           const favBtn = card.querySelector('.fav-btn');
           if (favBtn) {
             favBtn.onclick = async (ev) => {

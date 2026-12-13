@@ -219,6 +219,46 @@ class _MocamboAppState extends State<MocamboApp> {
     }
   }
 
+  Future<void> _deleteEverywhere(MediaItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Apagar em todos os dispositivos?'),
+        content: Text(
+          '"${item.fileName}" some do servidor e de todos os '
+          'dispositivos sincronizados. Isto é diferente de remover '
+          'só deste aparelho: não tem volta.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Apagar de todos'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final relPath = item.originalRelativePath.isNotEmpty
+        ? item.originalRelativePath
+        : item.fileName;
+    final ok = await _apiClient.deleteEverywhere(relPath);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _items.remove(item));
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? 'Apagado do servidor e de todos os dispositivos.'
+            : 'Falhou ao apagar; nada foi removido.'),
+      ),
+    );
+  }
+
   Future<void> _handleOffload() async {
     final result = await _offloadManager.processOffload(_items);
     if (!mounted) return;
@@ -245,6 +285,7 @@ class _MocamboAppState extends State<MocamboApp> {
         onRefresh: _handleScanMedia,
         onOpenSettings: () => setState(() => _currentIndex = 2),
         onToggleFavorite: _toggleFavorite,
+        onDeleteEverywhere: _deleteEverywhere,
       ),
       SearchPage(apiClient: _apiClient),
       SettingsPage(

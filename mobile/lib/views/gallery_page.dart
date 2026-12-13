@@ -13,6 +13,7 @@ class GalleryPage extends StatefulWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onOpenSettings;
   final ValueChanged<MediaItem>? onToggleFavorite;
+  final ValueChanged<MediaItem>? onDeleteEverywhere;
 
   const GalleryPage({
     super.key,
@@ -25,6 +26,7 @@ class GalleryPage extends StatefulWidget {
     this.onRefresh,
     this.onOpenSettings,
     this.onToggleFavorite,
+    this.onDeleteEverywhere,
   });
 
   @override
@@ -298,6 +300,18 @@ class _GalleryPageState extends State<GalleryPage> {
                               onPressed: widget.onToggleFavorite == null
                                   ? null
                                   : () => widget.onToggleFavorite!(item),
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: IconButton(
+                              icon: const Icon(Icons.delete_outline,
+                                  color: Colors.white70),
+                              tooltip: 'Apagar em todos os dispositivos',
+                              onPressed: widget.onDeleteEverywhere == null
+                                  ? null
+                                  : () => widget.onDeleteEverywhere!(item),
                             ),
                           ),
                           if (item.syncStatus == SyncStatus.offloaded)
