@@ -94,6 +94,86 @@ fn run_service_token_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Er
     Ok(true)
 }
 
+/// CLI de configuração XDG (#12): `mocambo config show|get|pin|unpin|
+/// set-auto-check|set-channel|set-auto-update`. Retorna `true` se o
+/// comando foi tratado e o servidor não deve subir.
+fn run_user_config_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
+    use mocambo::user_config::{config_path, process_env, Channel, UserConfig};
+
+    if args.get(1).map(String::as_str) != Some("config") {
+        return Ok(false);
+    }
+    let path = config_path(&process_env());
+    let mut config = UserConfig::load(&path)?;
+    let sub = args.get(2).map(String::as_str).unwrap_or("show");
+    let value = args.get(3).map(String::as_str);
+
+    let parse_bool = |raw: Option<&str>, name: &str| -> Result<bool, Box<dyn std::error::Error>> {
+        match raw {
+            Some("true") => Ok(true),
+            Some("false") => Ok(false),
+            _ => Err(format!("{name} exige <true|false>").into()),
+        }
+    };
+
+    match sub {
+        "show" => {
+            println!("# {}", path.display());
+            print!("{}", toml::to_string_pretty(&config)?);
+        }
+        "get" => match value {
+            None => print!("{}", toml::to_string_pretty(&config)?),
+            Some("channel") => println!("{}", config.channel.as_str()),
+            Some("pinned") => println!("{}", config.pinned),
+            Some("pin") => println!("{}", config.pin.as_deref().unwrap_or("")),
+            Some("auto_check") => println!("{}", config.auto_check),
+            Some("check_interval_hours") => println!("{}", config.check_interval_hours),
+            Some("auto_update") => println!("{}", config.auto_update),
+            Some(other) => return Err(format!("chave desconhecida: {other}").into()),
+        },
+        "pin" => {
+            config.pinned = true;
+            config.pin = Some(
+                value
+                    .map(str::to_string)
+                    .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string()),
+            );
+            config.save(&path)?;
+            println!("pin = \"{}\"", config.pin.as_deref().unwrap_or(""));
+        }
+        "unpin" => {
+            config.pinned = false;
+            config.pin = None;
+            config.save(&path)?;
+            println!("pinned = false");
+        }
+        "set-auto-check" => {
+            config.auto_check = parse_bool(value, "set-auto-check")?;
+            config.save(&path)?;
+            println!("auto_check = {}", config.auto_check);
+        }
+        "set-auto-update" => {
+            config.auto_update = parse_bool(value, "set-auto-update")?;
+            config.save(&path)?;
+            println!("auto_update = {}", config.auto_update);
+        }
+        "set-channel" => {
+            let raw = value.ok_or("set-channel exige <stable|nightly>")?;
+            config.channel = Channel::from_str(raw)?;
+            config.save(&path)?;
+            println!("channel = \"{}\"", config.channel.as_str());
+        }
+        other => {
+            return Err(format!(
+                "subcomando desconhecido: config {other} \
+                 (show|get|pin|unpin|set-auto-check|set-channel|set-auto-update)"
+            )
+            .into())
+        }
+    }
+    Ok(true)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
@@ -101,6 +181,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // pelo CCCP), sem subir servidor nem carregar configuração.
     if matches!(args.get(1).map(String::as_str), Some("--version" | "-V")) {
         println!("mocambo {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if run_user_config_cli(&args)? {
         return Ok(());
     }
     if run_service_token_cli(&args)? {
