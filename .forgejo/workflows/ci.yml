@@ -178,6 +178,28 @@ jobs:
             cccp package upload site --version "$VERSION"
           fi
 
+      # #85: sem este passo, o manifesto de canal v1 da Banca
+      # (downloads/mocambo/<canal>.json) só se atualiza por fluxo
+      # manual. O script sobe os binários puros + .sha256 ao bucket
+      # público (a auditoria da Banca faz HEAD neles) e só então
+      # emite o repository_dispatch release-published.
+      - name: "Publish CLI Binaries to Banca Storage & Notify (release-published)"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "⚠ CLOUDFLARE_API_TOKEN ausente: pulando upload ao storage da Banca e o dispatch (a auditoria da Banca falharia sem os artefatos no bucket)."
+            exit 0
+          fi
+          chmod +x scripts/notify-banca.sh
+          ./scripts/notify-banca.sh \
+            --dir dist/packages \
+            --channel "${{ steps.meta.outputs.channel }}" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --commit "$(git rev-parse --short HEAD)" \
+            --upload --dispatch
+
   deploy-apk:
     name: "Build Android APK & Publish to Pratilera"
     runs-on: ubuntu-latest
