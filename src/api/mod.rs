@@ -107,6 +107,13 @@ pub fn router(state: AppState) -> Router {
             "/api/shared-folders/{slug}/acl",
             post(grant_shared_folder_acl_handler),
         )
+        .route(
+            "/api/sync/pinned",
+            get(list_pinned_handler)
+                .put(pin_folder_handler)
+                .delete(unpin_folder_handler),
+        )
+        .route("/api/sync/manifest", get(sync_manifest_handler))
         .with_state(state)
 }
 
@@ -1265,4 +1272,198 @@ async fn internal_stream_by_hash_handler(
         )
             .into_response(),
     }
+}
+
+// --- Sync seletivo (#59) ---
+
+#[derive(Debug, Deserialize)]
+pub struct PinnedQuery {
+    pub device_id: String,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PinFolderPayload {
+    pub device_id: String,
+    pub path: String,
+}
+
+fn valid_device_id(device_id: &str) -> bool {
+    !device_id.is_empty()
+        && device_id.len() <= 128
+        && device_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+async fn list_pinned_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<PinnedQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if !valid_device_id(&query.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    match state
+        .db
+        .list_pinned_folders(&identity.user_id, &query.device_id)
+    {
+        Ok(pinned) => (
+            StatusCode::OK,
+            Json(json!({"device_id": query.device_id, "pinned": pinned})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn pin_folder_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Json(payload): Json<PinFolderPayload>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let Some(path) = crate::sync::normalize_rel_path(&payload.path) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "caminho inválido"})),
+        )
+            .into_response();
+    };
+    if !valid_device_id(&payload.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    audit_service_token(&state.db, &identity, "PUT /api/sync/pinned", Some(&path));
+    match state
+        .db
+        .pin_folder(&identity.user_id, &payload.device_id, &path)
+    {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({"device_id": payload.device_id, "pinned": [path]})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn unpin_folder_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<PinnedQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let Some(path) = query
+        .path
+        .as_deref()
+        .and_then(crate::sync::normalize_rel_path)
+    else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "caminho inválido"})),
+        )
+            .into_response();
+    };
+    if !valid_device_id(&query.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    match state
+        .db
+        .unpin_folder(&identity.user_id, &query.device_id, &path)
+    {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({"device_id": query.device_id, "unpinned": path})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn sync_manifest_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<PinnedQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if !valid_device_id(&query.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    let pinned = state
+        .db
+        .list_pinned_folders(&identity.user_id, &query.device_id)
+        .unwrap_or_default();
+    let prefix = format!("users/{}/", identity.user_id);
+    let files: Vec<_> = state
+        .db
+        .list_user_files(&identity.user_id)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| {
+            let rel = f.storage_path.strip_prefix(&prefix)?.to_string();
+            Some(json!({
+                "path": rel,
+                "sha256": f.sha256,
+                "size": f.file_size,
+                "mtime": f.mtime,
+                "pinned": crate::sync::is_pinned(&rel, &pinned),
+            }))
+        })
+        .collect();
+    (
+        StatusCode::OK,
+        Json(json!({"device_id": query.device_id, "pinned": pinned, "files": files})),
+    )
+        .into_response()
 }

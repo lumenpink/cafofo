@@ -217,7 +217,10 @@ async fn api_pastas_fixadas_e_manifesto() {
         .await
         .unwrap();
     let files = manifest["files"].as_array().unwrap();
-    let nota = files.iter().find(|f| f["path"] == "Drive/Base/nota.md").unwrap();
+    let nota = files
+        .iter()
+        .find(|f| f["path"] == "Drive/Base/nota.md")
+        .unwrap();
     assert_eq!(nota["pinned"], true);
     assert_eq!(nota["sha256"], "sha-nota");
     let outra = files

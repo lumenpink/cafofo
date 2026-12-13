@@ -254,7 +254,15 @@ impl Database {
              );
 
              CREATE INDEX IF NOT EXISTS idx_service_token_audit_token
-                 ON service_token_audit(token_id);",
+                 ON service_token_audit(token_id);
+
+             CREATE TABLE IF NOT EXISTS pinned_folders (
+                 user_id TEXT NOT NULL,
+                 device_id TEXT NOT NULL,
+                 path TEXT NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 PRIMARY KEY (user_id, device_id, path)
+             );",
         )?;
 
         // Recupera jobs que ficaram em 'processing' se o processo foi encerrado no meio
@@ -1512,6 +1520,89 @@ impl Database {
                 route: row.get(2)?,
                 target: row.get(3)?,
                 created_at: row.get(4)?,
+            })
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    // --- Sync seletivo (#59): pastas fixadas por usuária/dispositivo ---
+
+    pub fn pin_folder(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        path: &str,
+    ) -> Result<(), rusqlite::Error> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR IGNORE INTO pinned_folders (user_id, device_id, path, created_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![user_id, device_id, path, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn unpin_folder(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        path: &str,
+    ) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM pinned_folders WHERE user_id = ?1 AND device_id = ?2 AND path = ?3",
+            params![user_id, device_id, path],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_pinned_folders(
+        &self,
+        user_id: &str,
+        device_id: &str,
+    ) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT path FROM pinned_folders
+             WHERE user_id = ?1 AND device_id = ?2 ORDER BY path ASC",
+        )?;
+        let rows = stmt.query_map(params![user_id, device_id], |row| row.get::<_, String>(0))?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    /// Arquivos da usuária para o manifesto de sync (#59).
+    pub fn list_user_files(&self, user_id: &str) -> Result<Vec<FileRecord>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, user_id, storage_path, file_name, file_size, sha256, mime_type, source, original_path, created_at, mtime, analysis_status
+             FROM files WHERE user_id = ?1 ORDER BY storage_path ASC",
+        )?;
+        let rows = stmt.query_map(params![user_id], |row| {
+            Ok(FileRecord {
+                id: row.get(0)?,
+                user_id: row.get(1)?,
+                storage_path: row.get(2)?,
+                file_name: row.get(3)?,
+                file_size: row.get(4)?,
+                sha256: row.get(5)?,
+                mime_type: row.get(6)?,
+                source: row.get(7)?,
+                original_path: row.get(8)?,
+                created_at: row.get(9)?,
+                mtime: row.get(10)?,
+                analysis_status: row.get(11)?,
             })
         })?;
         let mut list = Vec::new();
