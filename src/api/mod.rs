@@ -11,7 +11,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use serde::Deserialize;
 use serde_json::json;
@@ -114,6 +114,22 @@ pub fn router(state: AppState) -> Router {
                 .delete(unpin_folder_handler),
         )
         .route("/api/sync/manifest", get(sync_manifest_handler))
+        .route("/api/sync/files/{*path}", put(sync_upload_handler))
+        .route("/api/sync/conflicts", get(list_conflicts_handler))
+        .route(
+            "/api/sync/conflicts/{id}/loser",
+            get(download_loser_handler),
+        )
+        .route(
+            "/api/sync/conflicts/{id}/restore",
+            post(restore_conflict_handler),
+        )
+        .route(
+            "/api/sync/conflicts/{id}/discard",
+            post(discard_conflict_handler),
+        )
+        .route("/conflitos", get(crate::web_ui::conflicts_page_handler))
+        .route("/conflicts", get(crate::web_ui::conflicts_page_handler))
         .with_state(state)
 }
 
@@ -1466,4 +1482,232 @@ async fn sync_manifest_handler(
         Json(json!({"device_id": query.device_id, "pinned": pinned, "files": files})),
     )
         .into_response()
+}
+
+// --- Conflito no servidor (#60) ---
+
+fn header_str(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+}
+
+async fn sync_upload_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Path(path): Path<String>,
+    body: axum::body::Bytes,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let Some(rel) = crate::sync::normalize_rel_path(&path) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "caminho inválido"})),
+        )
+            .into_response();
+    };
+    let declared = header_str(&headers, "x-mocambo-declared-mtime")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or_else(crate::conflicts::now_ms);
+    let base = header_str(&headers, "x-mocambo-base-sha256");
+    let device = header_str(&headers, "x-mocambo-device-id");
+    audit_service_token(&state.db, &identity, "PUT /api/sync/files", Some(&rel));
+    match crate::conflicts::adjudicate_upload(
+        &state.db,
+        &state.config.storage_dir,
+        &identity.user_id,
+        &rel,
+        &body,
+        declared,
+        base.as_deref(),
+        device.as_deref(),
+    ) {
+        Ok(out) => {
+            let status = if out.outcome == "lost" {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::OK
+            };
+            (
+                status,
+                Json(json!({
+                    "outcome": out.outcome,
+                    "conflict_id": out.conflict_id,
+                    "sha256": out.sha256,
+                    "path": rel,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response(),
+    }
+}
+
+async fn list_conflicts_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    match state.db.list_conflicts(&identity.user_id) {
+        Ok(conflicts) => {
+            let items: Vec<_> = conflicts
+                .into_iter()
+                .map(|c| {
+                    json!({
+                        "id": c.id,
+                        "path": c.path,
+                        "winner_sha256": c.winner_sha256,
+                        "loser_sha256": c.loser_sha256,
+                        "winner_declared_mtime": c.winner_declared_mtime,
+                        "loser_declared_mtime": c.loser_declared_mtime,
+                        "winner_arrived_at": c.winner_arrived_at,
+                        "loser_arrived_at": c.loser_arrived_at,
+                        "device_id": c.device_id,
+                        "status": c.status,
+                        "created_at": c.created_at,
+                    })
+                })
+                .collect();
+            (StatusCode::OK, Json(json!({"conflicts": items}))).into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+fn owned_conflict(
+    state: &AppState,
+    identity: &RequestIdentity,
+    id: i64,
+) -> Result<crate::db::ConflictRecord, Box<Response>> {
+    match state.db.get_conflict(id) {
+        Ok(Some(c)) if c.user_id == identity.user_id => Ok(c),
+        _ => Err(Box::new(
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({"error": "conflito não encontrado"})),
+            )
+                .into_response(),
+        )),
+    }
+}
+
+async fn download_loser_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    let conflict = match owned_conflict(&state, &identity, id) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    if conflict.status == "discarded" {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "cópia perdedora descartada"})),
+        )
+            .into_response();
+    }
+    let loser_path = state.config.storage_dir.join(&conflict.loser_storage_path);
+    match tokio::fs::read(&loser_path).await {
+        Ok(bytes) => {
+            let file_name = std::path::Path::new(&conflict.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "perdedora".to_string());
+            let mut resp_headers = HeaderMap::new();
+            resp_headers.insert(
+                CONTENT_DISPOSITION,
+                HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file_name))
+                    .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+            );
+            resp_headers.insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            );
+            (StatusCode::OK, resp_headers, bytes).into_response()
+        }
+        Err(_) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "cópia perdedora ausente"})),
+        )
+            .into_response(),
+    }
+}
+
+async fn restore_conflict_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let conflict = match owned_conflict(&state, &identity, id) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    if conflict.status != "pending" {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "conflito já resolvido"})),
+        )
+            .into_response();
+    }
+    match crate::conflicts::restore_conflict(&state.db, &state.config.storage_dir, &conflict) {
+        Ok(new_id) => (
+            StatusCode::OK,
+            Json(json!({"restored": id, "new_conflict_id": new_id, "path": conflict.path})),
+        )
+            .into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response(),
+    }
+}
+
+async fn discard_conflict_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let conflict = match owned_conflict(&state, &identity, id) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match crate::conflicts::discard_conflict(&state.db, &state.config.storage_dir, &conflict) {
+        Ok(()) => (StatusCode::OK, Json(json!({"discarded": id}))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response(),
+    }
 }

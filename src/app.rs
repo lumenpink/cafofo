@@ -82,6 +82,71 @@ pub async fn create_app(
             );
 
             let rel_dav = dav_rel_path(req.uri().path());
+
+            // Conflito no servidor (#60): PUT WebDAV com base declarada
+            // passa pelo mesmo motor de adjudicação do sync. Sem o
+            // cabeçalho, WebDAV genérico segue como sempre.
+            if req.method().as_str() == "PUT"
+                && req.headers().contains_key("x-mocambo-base-sha256")
+                && !rel_dav.starts_with(crate::webdav::SHARED_MOUNT_NAME)
+                && !rel_dav.is_empty()
+            {
+                let declared = req
+                    .headers()
+                    .get("x-mocambo-declared-mtime")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or_else(crate::conflicts::now_ms);
+                let base = req
+                    .headers()
+                    .get("x-mocambo-base-sha256")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.to_string());
+                let device = req
+                    .headers()
+                    .get("x-mocambo-device-id")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.to_string());
+                let rel = percent_decode(rel_dav);
+                let Some(rel) = crate::sync::normalize_rel_path(&rel) else {
+                    return (StatusCode::BAD_REQUEST, "Caminho inválido").into_response();
+                };
+                let bytes = match axum::body::to_bytes(req.into_body(), 1024 * 1024 * 1024).await {
+                    Ok(b) => b,
+                    Err(_) => {
+                        return (StatusCode::BAD_REQUEST, "Corpo inválido").into_response();
+                    }
+                };
+                return match crate::conflicts::adjudicate_upload(
+                    &db,
+                    &config.storage_dir,
+                    &identity.user_id,
+                    &rel,
+                    &bytes,
+                    declared,
+                    base.as_deref(),
+                    device.as_deref(),
+                ) {
+                    Ok(out) => {
+                        let status = if out.outcome == "lost" {
+                            StatusCode::CONFLICT
+                        } else {
+                            StatusCode::OK
+                        };
+                        (
+                            status,
+                            axum::Json(serde_json::json!({
+                                "outcome": out.outcome,
+                                "conflict_id": out.conflict_id,
+                                "sha256": out.sha256,
+                                "path": rel,
+                            })),
+                        )
+                            .into_response()
+                    }
+                    Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+                };
+            }
             if matches!(req.method().as_str(), "DELETE" | "MOVE")
                 && (is_protected_virtual_dav_root(rel_dav)
                     || pipelines_arc.is_protected_dav_path(rel_dav))
@@ -166,4 +231,23 @@ fn is_protected_virtual_dav_root(rel_dav: &str) -> bool {
         (Some(crate::webdav::SHARED_MOUNT_NAME), None, None)
             | (Some(crate::webdav::SHARED_MOUNT_NAME), Some(_), None)
     )
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
 }

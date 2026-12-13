@@ -125,6 +125,26 @@ pub struct SearchResult {
     pub match_type: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConflictRecord {
+    pub id: i64,
+    pub user_id: String,
+    pub path: String,
+    pub winner_sha256: String,
+    pub loser_sha256: String,
+    pub winner_declared_mtime: i64,
+    pub loser_declared_mtime: i64,
+    pub winner_arrived_at: i64,
+    pub loser_arrived_at: i64,
+    pub loser_storage_path: String,
+    pub device_id: Option<String>,
+    pub status: String,
+    pub created_at: i64,
+}
+
+/// (sha256, declared_mtime, arrived_at, mtime) — #60.
+pub type FileSyncMeta = (String, Option<i64>, Option<i64>, i64);
+
 #[derive(Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
@@ -262,7 +282,26 @@ impl Database {
                  path TEXT NOT NULL,
                  created_at INTEGER NOT NULL,
                  PRIMARY KEY (user_id, device_id, path)
-             );",
+             );
+
+             CREATE TABLE IF NOT EXISTS conflicts (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 user_id TEXT NOT NULL,
+                 path TEXT NOT NULL,
+                 winner_sha256 TEXT NOT NULL,
+                 loser_sha256 TEXT NOT NULL,
+                 winner_declared_mtime INTEGER NOT NULL,
+                 loser_declared_mtime INTEGER NOT NULL,
+                 winner_arrived_at INTEGER NOT NULL,
+                 loser_arrived_at INTEGER NOT NULL,
+                 loser_storage_path TEXT NOT NULL,
+                 device_id TEXT,
+                 status TEXT NOT NULL DEFAULT 'pending',
+                 created_at INTEGER NOT NULL
+             );
+
+             CREATE INDEX IF NOT EXISTS idx_conflicts_user_status
+                 ON conflicts(user_id, status);",
         )?;
 
         // Recupera jobs que ficaram em 'processing' se o processo foi encerrado no meio
@@ -274,6 +313,9 @@ impl Database {
         // Migrações seguras e idempotentes para bases já existentes
         let _ = conn.execute("ALTER TABLE files ADD COLUMN source TEXT", []);
         let _ = conn.execute("ALTER TABLE files ADD COLUMN original_path TEXT", []);
+        // Conflito no servidor (#60): edição declarada x chegada.
+        let _ = conn.execute("ALTER TABLE files ADD COLUMN declared_mtime INTEGER", []);
+        let _ = conn.execute("ALTER TABLE files ADD COLUMN arrived_at INTEGER", []);
         let _ = conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_files_source ON files(source)",
             [],
@@ -1605,6 +1647,177 @@ impl Database {
                 analysis_status: row.get(11)?,
             })
         })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    // --- Conflito no servidor (#60) ---
+
+    /// (sha256, declared_mtime, arrived_at, mtime) do arquivo atual.
+    pub fn file_sync_meta(
+        &self,
+        storage_path: &str,
+    ) -> Result<Option<FileSyncMeta>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT sha256, declared_mtime, arrived_at, mtime FROM files WHERE storage_path = ?1 LIMIT 1",
+        )?;
+        let mut rows = stmt.query(params![storage_path])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_file_sync(
+        &self,
+        user_id: &str,
+        storage_path: &str,
+        file_name: &str,
+        file_size: i64,
+        sha256: &str,
+        mime_type: &str,
+        declared_mtime: i64,
+        arrived_at: i64,
+    ) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO files (user_id, storage_path, file_name, file_size, sha256, mime_type, created_at, mtime, declared_mtime, arrived_at, analysis_status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?8, ?7, ?7, ?8, 'pending')
+             ON CONFLICT(storage_path) DO UPDATE SET
+                 file_size = excluded.file_size,
+                 sha256 = excluded.sha256,
+                 mime_type = excluded.mime_type,
+                 mtime = excluded.mtime,
+                 declared_mtime = excluded.declared_mtime,
+                 arrived_at = excluded.arrived_at",
+            params![
+                user_id,
+                storage_path,
+                file_name,
+                file_size,
+                sha256,
+                mime_type,
+                declared_mtime,
+                arrived_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_conflict(
+        &self,
+        user_id: &str,
+        path: &str,
+        winner_sha256: &str,
+        loser_sha256: &str,
+        winner_declared_mtime: i64,
+        loser_declared_mtime: i64,
+        winner_arrived_at: i64,
+        loser_arrived_at: i64,
+        device_id: Option<&str>,
+    ) -> Result<i64, rusqlite::Error> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO conflicts (user_id, path, winner_sha256, loser_sha256,
+                winner_declared_mtime, loser_declared_mtime,
+                winner_arrived_at, loser_arrived_at, loser_storage_path,
+                device_id, status, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '', ?9, 'pending', ?10)",
+            params![
+                user_id,
+                path,
+                winner_sha256,
+                loser_sha256,
+                winner_declared_mtime,
+                loser_declared_mtime,
+                winner_arrived_at,
+                loser_arrived_at,
+                device_id,
+                now
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn set_conflict_loser_path(
+        &self,
+        id: i64,
+        loser_storage_path: &str,
+    ) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE conflicts SET loser_storage_path = ?1 WHERE id = ?2",
+            params![loser_storage_path, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_conflict_status(&self, id: i64, status: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE conflicts SET status = ?1 WHERE id = ?2",
+            params![status, id],
+        )?;
+        Ok(())
+    }
+
+    fn conflict_from_row(row: &rusqlite::Row<'_>) -> Result<ConflictRecord, rusqlite::Error> {
+        Ok(ConflictRecord {
+            id: row.get(0)?,
+            user_id: row.get(1)?,
+            path: row.get(2)?,
+            winner_sha256: row.get(3)?,
+            loser_sha256: row.get(4)?,
+            winner_declared_mtime: row.get(5)?,
+            loser_declared_mtime: row.get(6)?,
+            winner_arrived_at: row.get(7)?,
+            loser_arrived_at: row.get(8)?,
+            loser_storage_path: row.get(9)?,
+            device_id: row.get(10)?,
+            status: row.get(11)?,
+            created_at: row.get(12)?,
+        })
+    }
+
+    pub fn get_conflict(&self, id: i64) -> Result<Option<ConflictRecord>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, user_id, path, winner_sha256, loser_sha256,
+                    winner_declared_mtime, loser_declared_mtime,
+                    winner_arrived_at, loser_arrived_at, loser_storage_path,
+                    device_id, status, created_at
+             FROM conflicts WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query(params![id])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(Self::conflict_from_row(row)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn list_conflicts(&self, user_id: &str) -> Result<Vec<ConflictRecord>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, user_id, path, winner_sha256, loser_sha256,
+                    winner_declared_mtime, loser_declared_mtime,
+                    winner_arrived_at, loser_arrived_at, loser_storage_path,
+                    device_id, status, created_at
+             FROM conflicts WHERE user_id = ?1
+             ORDER BY (status != 'pending') ASC, id DESC",
+        )?;
+        let rows = stmt.query_map(params![user_id], Self::conflict_from_row)?;
         let mut list = Vec::new();
         for r in rows {
             list.push(r?);
