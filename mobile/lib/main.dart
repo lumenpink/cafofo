@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'config/app_config.dart';
 import 'models/media_item.dart';
 import 'services/api_client.dart';
+import 'services/documents_provider.dart';
 import 'services/media_scanner.dart';
 import 'services/offload_audit.dart';
 import 'services/offload_manager.dart';
@@ -56,6 +57,7 @@ class _MocamboAppState extends State<MocamboApp> {
         _initServices();
       });
     }
+    await DocumentsProviderBridge.notifyChanged(_config);
     await _handleScanMedia();
   }
 
@@ -73,6 +75,7 @@ class _MocamboAppState extends State<MocamboApp> {
       _initServices();
     });
     _configStore?.save(newConfig);
+    DocumentsProviderBridge.notifyChanged(newConfig);
   }
 
   Future<void> _handleScanMedia() async {
