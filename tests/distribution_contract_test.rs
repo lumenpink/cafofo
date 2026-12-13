@@ -132,6 +132,20 @@ fn test_apk_flutter_and_r2_contract() {
         script_content.contains("/containers/"),
         "package-apk.sh deve extrair ID canônico de container a partir de /containers/<CID>"
     );
+    // #30: assinatura hermética em DooD não pode adicionar binds de
+    // host (o daemon não enxerga caminhos do container do runner).
+    assert!(
+        script_content.contains("DOOD_VOLUMES_FROM"),
+        "package-apk.sh deve registrar DOOD_VOLUMES_FROM ao usar --volumes-from (#30)"
+    );
+    assert!(
+        !script_content.contains("-v \"$SCRIPT_DIR:/scripts\""),
+        "assinatura não deve bind-montar $SCRIPT_DIR em /scripts (#30)"
+    );
+    assert!(
+        script_content.contains("MOCAMBO_KEYSTORE_PROPS"),
+        "assinatura em DooD deve passar caminhos da keystore por ambiente (#30)"
+    );
     assert!(
         script_content.contains("--android-skip-build-dependency-validation"),
         "package-apk.sh deve passar --android-skip-build-dependency-validation ao flutter build apk"

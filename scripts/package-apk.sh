@@ -60,6 +60,12 @@ fi
 
 # 1. Compilação Flutter APK (Local ou via container atômico gost-ci-flutter)
 IS_REAL_BUILD=false
+# #30: true quando o build Docker herdou volumes do runner via
+# --volumes-from (DooD); nesse modo nenhum bind -v de caminho interno
+# pode ser adicionado depois (o daemon do host não o enxerga).
+DOOD_VOLUMES_FROM=false
+DOCKER_IMG=""
+DOCKER_RUN_OPTS=()
 if command -v flutter >/dev/null 2>&1; then
     echo "-> Compilando APK Flutter (release) via toolchain local..."
     (cd "$MOBILE_DIR" && flutter pub get && flutter build apk --release --build-name="$APP_VERSION" --build-number="$BUILD_NUMBER" --android-skip-build-dependency-validation)
@@ -115,6 +121,7 @@ elif command -v docker >/dev/null 2>&1; then
         fi
 
         if [ -n "$CURRENT_CONTAINER" ] && docker inspect "$CURRENT_CONTAINER" >/dev/null 2>&1; then
+            DOOD_VOLUMES_FROM=true
             echo "-> Detectado ambiente de container DooD ($CURRENT_CONTAINER); compartilhando volumes via --volumes-from..."
             DOCKER_RUN_OPTS+=(
                 --volumes-from "$CURRENT_CONTAINER"
@@ -236,13 +243,23 @@ if [[ -f "$KEYSTORE_PATH" && -f "$SCRIPT_DIR/sign-release.sh" ]]; then
     if command -v apksigner >/dev/null 2>&1; then
         echo "-> Assinando APK localmente com in_twolp_release.keystore..."
         "$SCRIPT_DIR/sign-release.sh" "$FINAL_APK"
-    elif command -v docker >/dev/null 2>&1 && docker image inspect "$DOCKER_IMG" >/dev/null 2>&1; then
+    elif command -v docker >/dev/null 2>&1 && [[ -n "$DOCKER_IMG" ]] && docker image inspect "$DOCKER_IMG" >/dev/null 2>&1; then
         echo "-> Assinando APK hermeticamente via gost-ci-flutter..."
-        docker run "${DOCKER_RUN_OPTS[@]}" \
-            -v "$HOME/.android:/root/.android:ro" \
-            -v "$SCRIPT_DIR:/scripts" \
-            "$DOCKER_IMG" \
-            bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" /scripts/sign-release.sh '$FINAL_APK'" || true
+        if [[ "$DOOD_VOLUMES_FROM" == "true" ]]; then
+            # #30: só volumes herdados; caminhos são os mesmos do
+            # container do runner, passados por ambiente.
+            docker run "${DOCKER_RUN_OPTS[@]}" \
+                -e MOCAMBO_KEYSTORE_PATH="$KEYSTORE_PATH" \
+                -e MOCAMBO_KEYSTORE_PROPS="${MOCAMBO_KEYSTORE_PROPS:-$HOME/.android/in_twolp_release.properties}" \
+                "$DOCKER_IMG" \
+                bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" '$SCRIPT_DIR/sign-release.sh' '$FINAL_APK'" || true
+        else
+            docker run "${DOCKER_RUN_OPTS[@]}" \
+                -v "$HOME/.android:/root/.android:ro" \
+                -v "$SCRIPT_DIR:/mocambo-scripts" \
+                "$DOCKER_IMG" \
+                bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" /mocambo-scripts/sign-release.sh '$FINAL_APK'" || true
+        fi
     fi
 else
     echo "Aviso: Keystore ou sign-release.sh indisponíveis; mantendo assinatura existente."
@@ -254,7 +271,7 @@ if [[ -f "$KEYSTORE_PATH" ]]; then
     CERT_OUTPUT=""
     if command -v apksigner >/dev/null 2>&1; then
         CERT_OUTPUT="$(apksigner verify --print-certs "$FINAL_APK" 2>/dev/null || true)"
-    elif command -v docker >/dev/null 2>&1 && docker image inspect "$DOCKER_IMG" >/dev/null 2>&1; then
+    elif command -v docker >/dev/null 2>&1 && [[ -n "$DOCKER_IMG" ]] && docker image inspect "$DOCKER_IMG" >/dev/null 2>&1; then
         CERT_OUTPUT="$(docker run "${DOCKER_RUN_OPTS[@]}" "$DOCKER_IMG" /opt/android-sdk/build-tools/34.0.0/apksigner verify --print-certs "$FINAL_APK" 2>/dev/null || true)"
     fi
 
