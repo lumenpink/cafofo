@@ -8,8 +8,7 @@ use std::fs;
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    fs::read_to_string(Path::new(path))
-        .unwrap_or_else(|e| panic!("{path} deve existir: {e}"))
+    fs::read_to_string(Path::new(path)).unwrap_or_else(|e| panic!("{path} deve existir: {e}"))
 }
 
 #[test]
@@ -32,9 +31,8 @@ fn manifesto_declara_provedor_saf() {
 
 #[test]
 fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
-    let kotlin = read(
-        "mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt",
-    );
+    let kotlin =
+        read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt");
     for expected in [
         "DocumentsProvider",
         "queryRoots",
