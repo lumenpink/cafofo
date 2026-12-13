@@ -97,6 +97,12 @@ fn run_service_token_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Er
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
+    // #26: versão canônica de compilação (sincronizada com VERSION
+    // pelo CCCP), sem subir servidor nem carregar configuração.
+    if matches!(args.get(1).map(String::as_str), Some("--version" | "-V")) {
+        println!("mocambo {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     if run_service_token_cli(&args)? {
         return Ok(());
     }
