@@ -4,6 +4,7 @@ pub mod auth;
 pub mod config;
 pub mod conflicts;
 pub mod db;
+pub mod drive;
 pub mod fuxico;
 pub mod indexer;
 pub mod offload;
