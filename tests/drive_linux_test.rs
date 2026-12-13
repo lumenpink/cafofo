@@ -8,8 +8,8 @@ use mocambo::app::create_app;
 use mocambo::config::Config;
 use mocambo::db::Database;
 use mocambo::drive::{
-    sha256_hex, DriveConfig, DriveCore, DriveError, HttpRemote, Remote, RemoteFile,
-    RemoteManifest, UploadOutcome,
+    sha256_hex, DriveConfig, DriveCore, DriveError, HttpRemote, Remote, RemoteFile, RemoteManifest,
+    UploadOutcome,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -169,10 +169,7 @@ impl Remote for FakeRemote {
     }
 }
 
-fn open_drive(
-    remote: FakeRemote,
-    cache: &std::path::Path,
-) -> DriveCore<FakeRemote> {
+fn open_drive(remote: FakeRemote, cache: &std::path::Path) -> DriveCore<FakeRemote> {
     DriveCore::open(
         remote,
         DriveConfig {
@@ -207,6 +204,13 @@ fn arvore_do_manifesto_e_cache_integral_so_da_fixada() {
     assert_eq!(fotos[0].name, "foto.jpg");
     assert!(!fotos[0].pinned);
     assert!(!fotos[0].cached, "sob demanda não baixa na listagem");
+    assert!(
+        !drive
+            .remote()
+            .downloads()
+            .contains(&"Drive/Fotos/foto.jpg".to_string()),
+        "refresh não baixa sob-demanda"
+    );
 
     // Fixada: cache integral já no refresh, leitura não baixa de novo.
     let nota = drive.stat("Drive/Base/nota.md").unwrap();
@@ -221,10 +225,7 @@ fn arvore_do_manifesto_e_cache_integral_so_da_fixada() {
     );
 
     // Sob demanda: baixa na primeira leitura e fica em cache.
-    assert_eq!(
-        drive.read("Drive/Fotos/foto.jpg", 5, 3).unwrap(),
-        b"sob"
-    );
+    assert_eq!(drive.read("Drive/Fotos/foto.jpg", 5, 3).unwrap(), b"sob");
     assert!(drive.stat("Drive/Fotos/foto.jpg").unwrap().cached);
 }
 
@@ -254,7 +255,9 @@ fn offline_fixada_le_escreve_e_fila_sobe_quando_volta() {
         .write("Drive/Base/nota.md", 0, b"editada offline por dias")
         .unwrap();
     drive.create("Drive/Base/nova.md").unwrap();
-    drive.write("Drive/Base/nova.md", 0, b"nasceu offline").unwrap();
+    drive
+        .write("Drive/Base/nova.md", 0, b"nasceu offline")
+        .unwrap();
     drive.flush();
     assert_eq!(drive.pending_count(), 2, "fila segura offline");
     assert_eq!(
@@ -287,14 +290,18 @@ fn conflito_lost_traz_vencedora_e_tombstone_apaga_cache() {
     drive.refresh(true);
 
     // Outro dispositivo editou mais tarde e apagou a outra em todos.
-    drive
-        .remote()
-        .put("Drive/Base/nota.md", b"vencedora do servidor", 9_999_999_999_999);
+    drive.remote().put(
+        "Drive/Base/nota.md",
+        b"vencedora do servidor",
+        9_999_999_999_999,
+    );
     drive.remote().tombstone("Drive/Base/apagada.md");
 
     // Edição local com horário declarado antigo perde (#60): cache
     // volta a ser a vencedora, sem arquivo de conflito na árvore.
-    drive.write("Drive/Base/nota.md", 0, b"perdedora local").unwrap();
+    drive
+        .write("Drive/Base/nota.md", 0, b"perdedora local")
+        .unwrap();
     drive.flush();
     assert_eq!(drive.pending_count(), 0);
     assert_eq!(
@@ -355,9 +362,7 @@ fn rename_mkdir_unlink_truncate_com_fila() {
     );
 
     // Unlink é apagar em todos (tombstone), rmdir só pasta local vazia.
-    drive
-        .unlink("Drive/Base/Pasta Nova/renomeada.md")
-        .unwrap();
+    drive.unlink("Drive/Base/Pasta Nova/renomeada.md").unwrap();
     drive.flush();
     assert!(drive
         .remote()
@@ -372,7 +377,10 @@ fn rename_mkdir_unlink_truncate_com_fila() {
     // Erros de semântica.
     assert_eq!(drive.mkdir("Drive/Base"), Err(DriveError::Exists));
     assert_eq!(drive.unlink("Drive/Base"), Err(DriveError::IsDir));
-    assert_eq!(drive.read("../etc/passwd", 0, 1), Err(DriveError::InvalidPath));
+    assert_eq!(
+        drive.read("../etc/passwd", 0, 1),
+        Err(DriveError::InvalidPath)
+    );
 }
 
 #[tokio::test]
@@ -390,6 +398,17 @@ async fn cliente_http_contra_servidor_real() {
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     // Semeia pelo WebDAV genérico e fixa a pasta para o dispositivo.
+    for dir in ["Drive/Base", "Drive/Fotos"] {
+        let res = client
+            .request(
+                reqwest::Method::from_bytes(b"MKCOL").unwrap(),
+                format!("{}/dav/{}", base, dir),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert!(res.status().is_success(), "MKCOL {dir}: {}", res.status());
+    }
     for (path, body) in [
         ("Drive/Base/nota.md", "nota do servidor"),
         ("Drive/Fotos/foto.jpg", "foto sob demanda"),
@@ -400,7 +419,11 @@ async fn cliente_http_contra_servidor_real() {
             .send()
             .await
             .unwrap();
-        assert!(res.status().is_success(), "PUT dav {path}: {}", res.status());
+        assert!(
+            res.status().is_success(),
+            "PUT dav {path}: {}",
+            res.status()
+        );
     }
     let res = client
         .put(format!("{}/api/sync/pinned", base))
@@ -454,8 +477,9 @@ async fn cliente_http_contra_servidor_real() {
         .await
         .unwrap();
     assert_eq!(res.text().await.unwrap(), "editada pela montagem");
+    // Quem apagou já sabe; o tombstone espera os outros dispositivos.
     let manifest: serde_json::Value = client
-        .get(format!("{}/api/sync/manifest?device_id=notebook", base))
+        .get(format!("{}/api/sync/manifest?device_id=tablet", base))
         .send()
         .await
         .unwrap()
@@ -464,7 +488,9 @@ async fn cliente_http_contra_servidor_real() {
         .unwrap();
     let tombstones = manifest["tombstones"].as_array().unwrap();
     assert!(
-        tombstones.iter().any(|t| t["path"] == "Drive/Fotos/foto.jpg"),
+        tombstones
+            .iter()
+            .any(|t| t["path"] == "Drive/Fotos/foto.jpg"),
         "unlink na montagem gera tombstone: {manifest}"
     );
 }
