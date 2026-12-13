@@ -301,7 +301,15 @@ impl Database {
              );
 
              CREATE INDEX IF NOT EXISTS idx_conflicts_user_status
-                 ON conflicts(user_id, status);",
+                 ON conflicts(user_id, status);
+
+             CREATE TABLE IF NOT EXISTS device_settings (
+                 user_id TEXT NOT NULL,
+                 device_id TEXT NOT NULL,
+                 retention_days INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL,
+                 PRIMARY KEY (user_id, device_id)
+             );",
         )?;
 
         // Recupera jobs que ficaram em 'processing' se o processo foi encerrado no meio
@@ -1823,5 +1831,49 @@ impl Database {
             list.push(r?);
         }
         Ok(list)
+    }
+
+    // --- Remoção automática (#65): prazo configurável por dispositivo ---
+
+    /// Prazo de remoção do dispositivo; sem configuração, o padrão
+    /// da ADR-007 (90 dias).
+    pub fn get_retention_days(
+        &self,
+        user_id: &str,
+        device_id: &str,
+    ) -> Result<i64, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT retention_days FROM device_settings
+             WHERE user_id = ?1 AND device_id = ?2 LIMIT 1",
+        )?;
+        let mut rows = stmt.query(params![user_id, device_id])?;
+        if let Some(row) = rows.next()? {
+            row.get(0)
+        } else {
+            Ok(crate::offload::DEFAULT_RETENTION_DAYS)
+        }
+    }
+
+    pub fn set_retention_days(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        retention_days: i64,
+    ) -> Result<(), rusqlite::Error> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO device_settings (user_id, device_id, retention_days, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(user_id, device_id) DO UPDATE SET
+                 retention_days = excluded.retention_days,
+                 updated_at = excluded.updated_at",
+            params![user_id, device_id, retention_days, now],
+        )?;
+        Ok(())
     }
 }

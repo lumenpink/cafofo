@@ -11,7 +11,7 @@ class AppConfig {
     this.serverUrl = '',
     this.username = '',
     this.password = '',
-    this.retentionDays = 15,
+    this.retentionDays = 90,
   });
 
   bool get isConfigured =>
@@ -34,7 +34,7 @@ class AppConfig {
         serverUrl: json['serverUrl'] as String? ?? '',
         username: json['username'] as String? ?? '',
         password: json['password'] as String? ?? '',
-        retentionDays: json['retentionDays'] as int? ?? 15,
+        retentionDays: json['retentionDays'] as int? ?? 90,
       );
 
   static Future<String> defaultConfigFile() async {

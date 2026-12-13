@@ -49,6 +49,36 @@ class ApiClient {
     }
   }
 
+  /// Prazo de remoção automática deste dispositivo (ADR-007, #65):
+  /// padrão 90 dias no servidor, configurável por dispositivo.
+  Future<int?> getRetentionDays(String deviceId) async {
+    try {
+      final uri = Uri.parse(
+          '${config.cleanBaseUrl}/api/sync/retention?device_id=$deviceId');
+      final response = await _client.get(uri, headers: _headers);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['retention_days'] as int?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> setRetentionDays(String deviceId, int retentionDays) async {
+    try {
+      final uri = Uri.parse('${config.cleanBaseUrl}/api/sync/retention');
+      final headers = Map<String, String>.from(_headers);
+      headers['Content-Type'] = 'application/json';
+      final response = await _client.put(uri,
+          headers: headers,
+          body: jsonEncode(
+              {'device_id': deviceId, 'retention_days': retentionDays}));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Alias semântico para verificação rápida de hash SHA-256.
   Future<bool> checkHash(String sha256) async => checkFileExists(sha256);
 

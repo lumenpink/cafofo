@@ -27,7 +27,7 @@ class MediaItem {
     this.syncStatus = SyncStatus.pending,
   });
 
-  bool isEligibleForOffload({int retentionDays = 15, DateTime? referenceTime}) {
+  bool isEligibleForOffload({int retentionDays = 90, DateTime? referenceTime}) {
     final now = referenceTime ?? DateTime.now();
     final difference = now.difference(createdAt);
     return difference.inDays >= retentionDays;
