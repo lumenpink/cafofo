@@ -8,6 +8,7 @@ pub mod indexer;
 pub mod pipelines;
 pub mod s3;
 pub mod service_tokens;
+pub mod sync;
 pub mod vision;
 pub mod web_ui;
 pub mod webdav;
