@@ -1,9 +1,7 @@
 //! #12 (fatia XDG): caminhos OpenDesktop, config.toml, precedência de
 //! canal, pin e CLI `mocambo config ...`.
 
-use mocambo::user_config::{
-    config_path, effective_channel, state_path, Channel, UserConfig,
-};
+use mocambo::user_config::{config_path, effective_channel, state_path, Channel, UserConfig};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -131,7 +129,10 @@ fn test_cli_config_ponta_a_ponta() {
     let (ok, stdout, _) = run(&["show"]);
     assert!(ok);
     assert!(stdout.contains("channel = \"stable\""), "{stdout}");
-    assert!(stdout.contains("xdg-config/mocambo/config.toml"), "{stdout}");
+    assert!(
+        stdout.contains("xdg-config/mocambo/config.toml"),
+        "{stdout}"
+    );
 
     let (ok, _, _) = run(&["set-channel", "nightly"]);
     assert!(ok);
@@ -161,8 +162,5 @@ fn test_cli_config_ponta_a_ponta() {
     assert!(!stderr.is_empty());
 
     // Arquivo gravado no caminho XDG, nada no HOME direto.
-    assert!(temp
-        .path()
-        .join("xdg-config/mocambo/config.toml")
-        .is_file());
+    assert!(temp.path().join("xdg-config/mocambo/config.toml").is_file());
 }
