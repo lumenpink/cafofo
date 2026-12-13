@@ -128,3 +128,61 @@ pub fn bearer_service_token(headers: &axum::http::HeaderMap) -> Option<String> {
         None
     }
 }
+
+/// Token de serviço apresentado como senha Basic (`usuária:token`),
+/// para clientes que não mandam Bearer — o WebClient do Windows
+/// mapeando unidade WebDAV (#63) é o caso. Só devolve `Some` quando
+/// a senha tem o prefixo de token: Basic comum (ex.: senha do
+/// Authelia na frente) continua ignorado como antes, e token
+/// apresentado mas inválido é decidido pela verificação no banco,
+/// fechado, sem fallback.
+pub fn basic_service_token(headers: &axum::http::HeaderMap) -> Option<(String, String)> {
+    let raw = headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Basic ")?
+        .trim();
+    let decoded = base64_decode(raw)?;
+    let text = String::from_utf8(decoded).ok()?;
+    let (user, password) = text.split_once(':')?;
+    if password.starts_with(SERVICE_TOKEN_PREFIX) && password.len() > SERVICE_TOKEN_PREFIX.len() {
+        Some((user.to_string(), password.to_string()))
+    } else {
+        None
+    }
+}
+
+/// Decodificador base64 mínimo (alfabeto padrão, com ou sem
+/// padding): não vale uma dependência nova só para o Basic.
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    fn value(byte: u8) -> Option<u32> {
+        match byte {
+            b'A'..=b'Z' => Some((byte - b'A') as u32),
+            b'a'..=b'z' => Some((byte - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((byte - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes: Vec<u8> = input.bytes().filter(|b| *b != b'=').collect();
+    if bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        let mut acc: u32 = 0;
+        for (i, byte) in chunk.iter().enumerate() {
+            acc |= value(*byte)? << (18 - 6 * i);
+        }
+        out.push((acc >> 16) as u8);
+        if chunk.len() > 2 {
+            out.push((acc >> 8) as u8);
+        }
+        if chunk.len() > 3 {
+            out.push(acc as u8);
+        }
+    }
+    Some(out)
+}

@@ -7,7 +7,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use crate::config::Config;
 use crate::db::Database;
-use crate::service_tokens::{bearer_service_token, VerifiedServiceToken};
+use crate::service_tokens::{basic_service_token, bearer_service_token, VerifiedServiceToken};
 
 /// Identidade extraída dos cabeçalhos confiáveis de autenticação.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,16 +45,60 @@ impl AuthError {
             AuthError::InvalidUsername => {
                 (StatusCode::BAD_REQUEST, "Identificador de usuária inválido").into_response()
             }
-            AuthError::Unauthenticated => {
-                (StatusCode::UNAUTHORIZED, "Autenticação necessária").into_response()
-            }
+            // Desafio Basic (#63): é o que faz o WebClient do
+            // Windows pedir e guardar a credencial da unidade
+            // mapeada (token de serviço como senha).
+            AuthError::Unauthenticated => (
+                StatusCode::UNAUTHORIZED,
+                [(
+                    axum::http::header::WWW_AUTHENTICATE,
+                    "Basic realm=\"Mocambo\"",
+                )],
+                "Autenticação necessária",
+            )
+                .into_response(),
             AuthError::InvalidServiceToken => (
                 StatusCode::UNAUTHORIZED,
+                [(
+                    axum::http::header::WWW_AUTHENTICATE,
+                    "Basic realm=\"Mocambo\"",
+                )],
                 "Token de serviço inválido ou expirado",
             )
                 .into_response(),
         }
     }
+}
+
+/// Token de serviço apresentado, em Bearer (#49) ou como senha
+/// Basic (#63, WebClient do Windows). `None` = nenhum token
+/// apresentado; `Some(Err)` = apresentado mas inválido (fechado,
+/// sem fallback). No Basic, a usuária precisa ser a dona do token.
+fn presented_service_token_identity(
+    db: &Database,
+    headers: &HeaderMap,
+) -> Option<Result<RequestIdentity, AuthError>> {
+    let (expected_user, raw_token) = if let Some(token) = bearer_service_token(headers) {
+        (None, token)
+    } else if let Some((user, token)) = basic_service_token(headers) {
+        (Some(user), token)
+    } else {
+        return None;
+    };
+    Some(match db.verify_service_token(&raw_token) {
+        Some(verified)
+            if expected_user
+                .as_deref()
+                .is_none_or(|user| user == verified.user_id) =>
+        {
+            Ok(RequestIdentity {
+                user_id: verified.user_id.clone(),
+                groups: verified.groups.clone(),
+                service_token: Some(verified),
+            })
+        }
+        _ => Err(AuthError::InvalidServiceToken),
+    })
 }
 
 /// Identidade apenas quando um token de serviço é apresentado.
@@ -66,16 +110,10 @@ pub fn service_token_identity(
     db: &Database,
     headers: &HeaderMap,
 ) -> Result<Option<RequestIdentity>, AuthError> {
-    match bearer_service_token(headers) {
+    match presented_service_token_identity(db, headers) {
         None => Ok(None),
-        Some(raw_token) => match db.verify_service_token(&raw_token) {
-            Some(verified) => Ok(Some(RequestIdentity {
-                user_id: verified.user_id.clone(),
-                groups: verified.groups.clone(),
-                service_token: Some(verified),
-            })),
-            None => Err(AuthError::InvalidServiceToken),
-        },
+        Some(Ok(identity)) => Ok(Some(identity)),
+        Some(Err(err)) => Err(err),
     }
 }
 
@@ -233,15 +271,8 @@ pub fn extract_identity(
     peer_ip: IpAddr,
     headers: &HeaderMap,
 ) -> Result<RequestIdentity, AuthError> {
-    if let Some(raw_token) = bearer_service_token(headers) {
-        return match db.verify_service_token(&raw_token) {
-            Some(verified) => Ok(RequestIdentity {
-                user_id: verified.user_id.clone(),
-                groups: verified.groups.clone(),
-                service_token: Some(verified),
-            }),
-            None => Err(AuthError::InvalidServiceToken),
-        };
+    if let Some(identity) = presented_service_token_identity(db, headers) {
+        return identity;
     }
 
     let remote_user = header_non_empty(headers, "remote-user")

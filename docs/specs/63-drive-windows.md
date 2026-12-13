@@ -57,7 +57,8 @@ autentica. Suporte implementado:
   trocada e token `read` escrevendo são recusados.
 - Comportamento que o WebClient exige, contra o servidor real:
   `OPTIONS` com cabeçalho `DAV`, `PROPFIND Depth: 1` com
-  `displayname`/`getcontentlength`/`resourcetype`, `LOCK`/
+  `getcontentlength`/`resourcetype`/`getlastmodified` (nome vem
+  do `href`; `displayname` não é sintetizado pelo dav-server), `LOCK`/
   `UNLOCK`, `PUT`/`GET`, `GET` com `Range` (leitura parcial sob
   demanda) e `MOVE`.
 

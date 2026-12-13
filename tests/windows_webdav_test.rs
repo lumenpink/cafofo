@@ -35,7 +35,13 @@ async fn basic_com_token_de_servico_autentica_com_escopo() {
         .create_service_token("lisi", "windows-lisi", ServiceTokenScope::Rw, &[], None)
         .unwrap();
     let read = db
-        .create_service_token("lisi", "windows-leitura", ServiceTokenScope::Read, &[], None)
+        .create_service_token(
+            "lisi",
+            "windows-leitura",
+            ServiceTokenScope::Read,
+            &[],
+            None,
+        )
         .unwrap();
     let http = client();
 
@@ -75,10 +81,7 @@ async fn basic_com_token_de_servico_autentica_com_escopo() {
         .unwrap();
     assert_eq!(res.text().await.unwrap(), "ola do windows");
     let res = http
-        .get(format!(
-            "{}/api/sync/manifest?device_id=windows-lisi",
-            base
-        ))
+        .get(format!("{}/api/sync/manifest?device_id=windows-lisi", base))
         .basic_auth("lisi", Some(&rw.token))
         .send()
         .await
@@ -141,13 +144,10 @@ async fn webclient_options_propfind_lock_range_move() {
     assert!(res.status().is_success(), "PUT: {}", res.status());
 
     // OPTIONS anuncia DAV (o WebClient decide o que pode fazer).
-    let res = auth(http.request(
-        reqwest::Method::OPTIONS,
-        format!("{}/dav/Drive/", base),
-    ))
-    .send()
-    .await
-    .unwrap();
+    let res = auth(http.request(reqwest::Method::OPTIONS, format!("{}/dav/Drive/", base)))
+        .send()
+        .await
+        .unwrap();
     assert!(res.status().is_success(), "OPTIONS: {}", res.status());
     let dav = res
         .headers()
@@ -155,7 +155,10 @@ async fn webclient_options_propfind_lock_range_move() {
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    assert!(dav.contains('1'), "cabeçalho DAV deve anunciar classe 1: {dav}");
+    assert!(
+        dav.contains('1'),
+        "cabeçalho DAV deve anunciar classe 1: {dav}"
+    );
 
     // PROPFIND Depth: 1 lista com as propriedades que o Explorer lê.
     let res = auth(http.request(
@@ -174,7 +177,14 @@ async fn webclient_options_propfind_lock_range_move() {
     .unwrap();
     assert_eq!(res.status().as_u16(), 207, "PROPFIND deve ser 207");
     let body = res.text().await.unwrap();
-    for expected in ["documento.txt", "displayname", "getcontentlength", "resourcetype"] {
+    // displayname não é sintetizado pelo dav-server; o Explorer
+    // deriva o nome do href (comportamento comum em WebDAV).
+    for expected in [
+        "/dav/Drive/documento.txt",
+        "getcontentlength",
+        "resourcetype",
+        "getlastmodified",
+    ] {
         assert!(body.contains(expected), "PROPFIND sem {expected}: {body}");
     }
 
@@ -198,7 +208,7 @@ async fn webclient_options_propfind_lock_range_move() {
         lock_body.contains("locktoken"),
         "LOCK deve devolver locktoken: {lock_body}"
     );
-    let token_start = lock_body.find("opaquelocktoken:").unwrap_or(0);
+    let token_start = lock_body.find("urn:uuid:").unwrap_or(0);
     let token: String = lock_body[token_start..]
         .chars()
         .take_while(|c| *c != '<' && *c != '>')
@@ -213,7 +223,7 @@ async fn webclient_options_propfind_lock_range_move() {
     .unwrap();
     assert!(
         res.status().is_success(),
-        "UNLOCK: {}",
+        "UNLOCK: {} token={token:?} lock_body={lock_body}",
         res.status()
     );
 
@@ -231,18 +241,11 @@ async fn webclient_options_propfind_lock_range_move() {
         reqwest::Method::from_bytes(b"MOVE").unwrap(),
         format!("{}/dav/Drive/documento.txt", base),
     ))
-    .header(
-        "Destination",
-        format!("{}/dav/Drive/renomeado.txt", base),
-    )
+    .header("Destination", format!("{}/dav/Drive/renomeado.txt", base))
     .send()
     .await
     .unwrap();
-    assert!(
-        res.status().is_success(),
-        "MOVE: {}",
-        res.status()
-    );
+    assert!(res.status().is_success(), "MOVE: {}", res.status());
     let res = auth(http.get(format!("{}/dav/Drive/renomeado.txt", base)))
         .send()
         .await
