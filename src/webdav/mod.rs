@@ -1,6 +1,6 @@
 use crate::db::{Database, SharePermission, ShareRecord};
 use crate::indexer::IndexerHandle;
-use crate::pipelines::PipelinesConfig;
+use crate::pipelines::{note_server_change, PipelinesConfig};
 use dav_server::davpath::DavPath;
 use dav_server::fs::{
     DavDirEntry, DavFile, DavFileSystem, DavMetaData, DavProp, FsError, FsFuture, FsResult,
@@ -481,6 +481,13 @@ impl DavFileSystem for UserScopedFs {
             if let Ok(shares) = self.db.remove_path_or_prefix(&canonical) {
                 self.revoke_affected_shares(shares);
             }
+            // #64: remoção também é alteração da base.
+            note_server_change(
+                &self.db,
+                &self.pipelines,
+                &canonical,
+                Some(&self.pipeline_notify),
+            );
             Ok(())
         }
         .boxed()
@@ -515,6 +522,13 @@ impl DavFileSystem for UserScopedFs {
             if let Ok(shares) = self.db.remove_path_or_prefix(&canonical) {
                 self.revoke_affected_shares(shares);
             }
+            // #64: remoção também é alteração da base.
+            note_server_change(
+                &self.db,
+                &self.pipelines,
+                &canonical,
+                Some(&self.pipeline_notify),
+            );
             Ok(())
         }
         .boxed()
@@ -587,6 +601,19 @@ impl DavFileSystem for UserScopedFs {
             if let Ok(shares) = self.db.rename_path_or_prefix(&from_canon, &to_canon) {
                 self.revoke_affected_shares(shares);
             }
+            // #64: MOVE altera origem e destino.
+            note_server_change(
+                &self.db,
+                &self.pipelines,
+                &from_canon,
+                Some(&self.pipeline_notify),
+            );
+            note_server_change(
+                &self.db,
+                &self.pipelines,
+                &to_canon,
+                Some(&self.pipeline_notify),
+            );
 
             let dst_phys = self.storage_dir.join(&to_canon);
             if dst_phys.is_file() {
@@ -629,7 +656,8 @@ impl DavFileSystem for UserScopedFs {
             if !dst.is_writable() || src.is_protected_root() || dst.is_protected_root() {
                 return Err(FsError::Forbidden);
             }
-            match (src, dst) {
+            let dst_canon = dst.canonical_path().map(str::to_string);
+            let result = match (src, dst) {
                 (
                     ResolvedTarget::UserPath { sub_path: f, .. },
                     ResolvedTarget::UserPath { sub_path: t, .. },
@@ -650,7 +678,19 @@ impl DavFileSystem for UserScopedFs {
                     shared_fs.copy(&f, &t).await
                 }
                 _ => Err(FsError::Forbidden),
+            };
+            if result.is_ok() {
+                if let Some(dst_canon) = &dst_canon {
+                    // #64: COPY grava no destino.
+                    note_server_change(
+                        &self.db,
+                        &self.pipelines,
+                        dst_canon,
+                        Some(&self.pipeline_notify),
+                    );
+                }
             }
+            result
         }
         .boxed()
     }
@@ -788,6 +828,13 @@ impl DavFile for InterceptingFile {
             self.inner.flush().await?;
             let full_path = self.storage_dir.join(&self.canonical_path);
             if full_path.is_file() {
+                // #64: PUT gravado no servidor reinicia o silêncio.
+                note_server_change(
+                    &self.db,
+                    &self.pipelines,
+                    &self.canonical_path,
+                    Some(&self.pipeline_notify),
+                );
                 if let Some((total_size, hash)) = compute_size_and_sha256(&full_path) {
                     if self.pipelines.is_pipeline_inbox_path(&self.canonical_path) {
                         if total_size > 0 {

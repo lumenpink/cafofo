@@ -127,6 +127,15 @@ pub async fn create_app(
                     device.as_deref(),
                 ) {
                     Ok(out) => {
+                        // #64: só upload aceito/vencedor altera a base.
+                        if !matches!(out.outcome, "lost" | "tombstoned") {
+                            crate::pipelines::note_server_change(
+                                &db,
+                                &config.pipelines,
+                                &format!("users/{}/{}", identity.user_id, rel),
+                                Some(&pipeline_notify),
+                            );
+                        }
                         let status = match out.outcome {
                             "lost" => StatusCode::CONFLICT,
                             "tombstoned" => StatusCode::GONE,

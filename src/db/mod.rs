@@ -1272,6 +1272,60 @@ impl Database {
         Ok(conn.last_insert_rowid())
     }
 
+    /// #64: agenda o gatilho debounce de uma (regra, usuária). Se já
+    /// houver job pendente, empurra `next_run_at` para
+    /// `now_ms + delay_ms` (o silêncio reinicia) em vez de criar
+    /// outro; job em execução não é reagendado — alteração durante a
+    /// montagem gera um job novo. Devolve o id do job pendente.
+    #[allow(clippy::too_many_arguments)]
+    pub fn schedule_debounced_pipeline_job(
+        &self,
+        pipeline_id: &str,
+        user_id: &str,
+        source_path: &str,
+        file_name: &str,
+        max_attempts: i64,
+        delay_ms: i64,
+        now_ms: i64,
+    ) -> Result<i64, rusqlite::Error> {
+        let next_run_at = now_ms.saturating_add(delay_ms.max(0));
+        let conn = self.conn.lock().unwrap();
+        let existing: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM pipeline_jobs
+                 WHERE pipeline_id = ?1 AND user_id = ?2 AND status = 'pending'
+                 ORDER BY id ASC LIMIT 1",
+                params![pipeline_id, user_id],
+                |row| row.get(0),
+            )
+            .ok();
+        if let Some(id) = existing {
+            conn.execute(
+                "UPDATE pipeline_jobs
+                 SET source_path = ?1, file_name = ?2, next_run_at = ?3,
+                     attempts = 0, last_error = NULL, updated_at = ?4
+                 WHERE id = ?5",
+                params![source_path, file_name, next_run_at, now_ms, id],
+            )?;
+            return Ok(id);
+        }
+        conn.execute(
+            "INSERT INTO pipeline_jobs
+             (pipeline_id, user_id, source_path, file_name, sha256, status, attempts, max_attempts, next_run_at, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, '', 'pending', 0, ?5, ?6, ?7, ?7)",
+            params![
+                pipeline_id,
+                user_id,
+                source_path,
+                file_name,
+                max_attempts.max(1),
+                next_run_at,
+                now_ms
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
     pub fn claim_next_pipeline_job(
         &self,
         now_ms: i64,
