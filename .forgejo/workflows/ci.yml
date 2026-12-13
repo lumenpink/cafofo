@@ -31,9 +31,9 @@ jobs:
         run: |
           mkdir -p "$HOME/.cargo"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
-          if [ -n "${{ secrets.LUMEN_REGISTRY_TOKEN }}" ]; then
-            printf '[registries.gambi]\ntoken = "${{ secrets.LUMEN_REGISTRY_TOKEN }}"\n' > "$HOME/.cargo/credentials.toml"
-          fi
+          # #83: sem credentials.toml — o registro da Gambi é
+          # auth-required: false para download; token é só publish/push,
+          # que este workflow não faz.
 
       - name: "Format Check"
         run: cargo fmt --check
@@ -69,9 +69,9 @@ jobs:
         run: |
           mkdir -p "$HOME/.cargo"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
-          if [ -n "${{ secrets.LUMEN_REGISTRY_TOKEN }}" ]; then
-            printf '[registries.gambi]\ntoken = "${{ secrets.LUMEN_REGISTRY_TOKEN }}"\n' > "$HOME/.cargo/credentials.toml"
-          fi
+          # #83: sem credentials.toml — o registro da Gambi é
+          # auth-required: false para download; token é só publish/push,
+          # que este workflow não faz.
 
       - name: "Determine Version & Release Metadata"
         id: meta
