@@ -94,7 +94,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _saveSettings() {
     if (_formKey.currentState?.validate() ?? false) {
-      final retention = int.tryParse(_retentionController.text.trim()) ?? 15;
+      final retention = int.tryParse(_retentionController.text.trim()) ?? 90;
       final newConfig = AppConfig(
         serverUrl: _serverController.text.trim(),
         username: _usernameController.text.trim(),
@@ -195,7 +195,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   labelText: 'Janela de Retenção (dias)',
                   prefixIcon: Icon(Icons.schedule_outlined),
                   border: OutlineInputBorder(),
-                  helperText: 'Dias antes de liberar o arquivo local (offload)',
+                  helperText: 'Dias antes de remover do dispositivo (padrão 90, por dispositivo)',
                 ),
                 keyboardType: TextInputType.number,
                 validator: (val) {

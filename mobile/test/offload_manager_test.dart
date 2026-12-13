@@ -17,20 +17,20 @@ class MockApiClient extends ApiClient {
 }
 
 void main() {
-  group('OffloadManager 15-day smart retention', () {
+  group('OffloadManager remoção automática 90 dias (ADR-007)', () {
     const config = AppConfig(
       serverUrl: 'http://mock:8080',
-      retentionDays: 15,
+      retentionDays: 90,
     );
 
-    test('mídia com menos de 15 dias não deve ser expurgada', () async {
+    test('mídia com menos de 90 dias não deve ser removida', () async {
       final now = DateTime(2026, 10, 16, 12, 0);
       final recentItem = MediaItem(
         id: '1',
         filePath: '/tmp/recent.jpg',
         fileName: 'recent.jpg',
         fileSize: 1024,
-        createdAt: now.subtract(const Duration(days: 10)),
+        createdAt: now.subtract(const Duration(days: 15)),
         sha256: 'hash_recent',
       );
 
@@ -54,14 +54,14 @@ void main() {
       expect(recentItem.syncStatus, SyncStatus.pending);
     });
 
-    test('mídia com 15 dias ou mais DEVE ser expurgada se existir no servidor', () async {
+    test('mídia com 90 dias ou mais DEVE ser removida se confirmada no servidor', () async {
       final now = DateTime(2026, 10, 16, 12, 0);
       final oldItem = MediaItem(
         id: '2',
         filePath: '/tmp/old.jpg',
         fileName: 'old.jpg',
         fileSize: 2048,
-        createdAt: now.subtract(const Duration(days: 16)),
+        createdAt: now.subtract(const Duration(days: 91)),
         sha256: 'hash_old_synced',
       );
 
@@ -85,14 +85,14 @@ void main() {
       expect(oldItem.syncStatus, SyncStatus.offloaded);
     });
 
-    test('mídia com 15 dias ou mais NÃO deve ser expurgada se não existir no servidor', () async {
+    test('vencida NÃO deve ser removida sem confirmação no servidor, com motivo', () async {
       final now = DateTime(2026, 10, 16, 12, 0);
       final unconfirmedItem = MediaItem(
         id: '3',
         filePath: '/tmp/not_synced.jpg',
         fileName: 'not_synced.jpg',
         fileSize: 2048,
-        createdAt: now.subtract(const Duration(days: 20)),
+        createdAt: now.subtract(const Duration(days: 120)),
         sha256: 'hash_not_on_server',
       );
 
@@ -114,6 +114,39 @@ void main() {
       expect(result.skippedCount, 1);
       expect(fileDeleted, false);
       expect(unconfirmedItem.syncStatus, SyncStatus.pending);
+      expect(result.decisions.single.reason,
+          KeepReason.notConfirmedOnServer);
+    });
+
+    test('pasta fixada nunca entra, mesmo vencida e confirmada', () async {
+      final now = DateTime(2026, 10, 16, 12, 0);
+      final pinnedItem = MediaItem(
+        id: '4',
+        filePath: '/tmp/base.jpg',
+        fileName: 'base.jpg',
+        fileSize: 2048,
+        createdAt: now.subtract(const Duration(days: 365)),
+        sha256: 'hash_base',
+        originalRelativePath: 'Drive/Base/base.jpg',
+      );
+      final mockApi = MockApiClient(existingHashes: {'hash_base'});
+      final manager = OffloadManager(
+        config: config,
+        apiClient: mockApi,
+        pinnedFolders: const ['Drive/Base'],
+      );
+      bool fileDeleted = false;
+      final result = await manager.processOffload(
+        [pinnedItem],
+        referenceTime: now,
+        fileDeleter: (_) {
+          fileDeleted = true;
+          return true;
+        },
+      );
+      expect(result.offloadedCount, 0);
+      expect(fileDeleted, false);
+      expect(result.decisions.single.reason, KeepReason.pinnedFolder);
     });
   });
 }

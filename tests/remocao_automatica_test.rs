@@ -34,13 +34,7 @@ fn motor_remocao_guardas_e_motivos() {
     assert_eq!(d.reason, Some(KeepReason::NotConfirmedOnServer));
 
     // Pasta fixada nunca entra, mesmo vencida e confirmada.
-    let d = decide(
-        &entry("Drive/Base/nota.md", 365, now),
-        now,
-        90,
-        &pins,
-        true,
-    );
+    let d = decide(&entry("Drive/Base/nota.md", 365, now), now, 90, &pins, true);
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::PinnedFolder));
 
@@ -139,9 +133,7 @@ async fn check_so_confirma_com_arquivo_fisico_integro() {
 
     let bytes = b"conteudo integro da foto";
     let hash = hex::encode(Sha256::digest(bytes));
-    let physical = config
-        .storage_dir
-        .join("users/default/Fotos/foto.jpg");
+    let physical = config.storage_dir.join("users/default/Fotos/foto.jpg");
     std::fs::create_dir_all(physical.parent().unwrap()).unwrap();
     std::fs::write(&physical, bytes).unwrap();
     db.record_file(

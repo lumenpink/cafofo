@@ -30,8 +30,8 @@ fn test_mobile_flutter_project_structure() {
 
     let offload_content = fs::read_to_string(offload_mgr_path).unwrap();
     assert!(
-        offload_content.contains("15"),
-        "OffloadManager deve implementar a retenção de 15 dias"
+        offload_content.contains("90"),
+        "OffloadManager deve implementar a remoção automática de 90 dias (ADR-007)"
     );
     assert!(
         offload_content.contains("/api/files/check/"),

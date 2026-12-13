@@ -6,6 +6,7 @@ pub mod conflicts;
 pub mod db;
 pub mod fuxico;
 pub mod indexer;
+pub mod offload;
 pub mod pipelines;
 pub mod s3;
 pub mod service_tokens;

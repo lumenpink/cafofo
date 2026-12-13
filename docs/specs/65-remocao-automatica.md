@@ -46,8 +46,11 @@ mobile são corrigidos nesta fatia.
 - O check no servidor passa a confirmar integridade de verdade, não
   só a linha no banco: o arquivo físico precisa existir e o SHA-256
   recalculado do conteúdo precisa conferir com o hash pedido.
-  Registro órfão ou conteúdo corrompido responde `404` — é esse
-  `404` que impede o dispositivo de apagar a única cópia boa.
+  Registro órfão ou conteúdo corrompido responde `404` no `HEAD` —
+  é esse `404` que impede o dispositivo de apagar a única cópia
+  boa. O `GET` continua sendo consulta de metadados do catálogo
+  (dedup/origem) e passa a expor `integrity_verified` para quem
+  quiser a mesma confirmação sem apagar nada.
 - Pasta fixada (ADR-006/#59) **nunca** entra na remoção automática,
   mesmo vencida e confirmada: motivo `pinned_folder`.
 - Arquivo dentro do prazo: motivo `too_recent`, nem consulta o

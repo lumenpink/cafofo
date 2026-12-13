@@ -114,6 +114,10 @@ pub fn router(state: AppState) -> Router {
                 .delete(unpin_folder_handler),
         )
         .route("/api/sync/manifest", get(sync_manifest_handler))
+        .route(
+            "/api/sync/retention",
+            get(get_retention_handler).put(set_retention_handler),
+        )
         .route("/api/sync/files/{*path}", put(sync_upload_handler))
         .route("/api/sync/conflicts", get(list_conflicts_handler))
         .route(
@@ -150,6 +154,7 @@ fn resolve_checked_file(
     state: &AppState,
     identity: Option<&RequestIdentity>,
     hash: &str,
+    verify_integrity: bool,
 ) -> Option<crate::db::FileRecord> {
     if let Some(identity) = identity.filter(|id| id.is_service_token()) {
         let accessible_slugs: Vec<String> = state
@@ -167,6 +172,37 @@ fn resolve_checked_file(
     } else {
         state.db.get_file_by_hash(hash).ok().flatten()
     }
+    .filter(|record| !verify_integrity || verify_physical_integrity(state, record, hash))
+}
+
+/// Integridade de verdade para o check (#65): o arquivo físico
+/// precisa existir e o SHA-256 recalculado conferir com o hash
+/// pedido. Registro órfão ou conteúdo corrompido não confirma —
+/// é o que impede o dispositivo de apagar a única cópia boa.
+fn verify_physical_integrity(state: &AppState, record: &crate::db::FileRecord, hash: &str) -> bool {
+    use std::io::Read;
+    let rel = record
+        .storage_path
+        .trim_start_matches('/')
+        .trim_start_matches("dav/")
+        .trim_start_matches('/');
+    if rel.contains("..") {
+        return false;
+    }
+    let physical = state.config.storage_dir.join(rel);
+    let Ok(mut file) = std::fs::File::open(&physical) else {
+        return false;
+    };
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return false,
+        }
+    }
+    hex::encode(hasher.finalize()).eq_ignore_ascii_case(hash)
 }
 
 async fn check_file_head(
@@ -181,7 +217,7 @@ async fn check_file_head(
     if let Some(identity) = &identity {
         audit_service_token(&state.db, identity, "GET /api/files/check", Some(&hash));
     }
-    match resolve_checked_file(&state, identity.as_ref(), &hash) {
+    match resolve_checked_file(&state, identity.as_ref(), &hash, true) {
         Some(_) => StatusCode::OK.into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
@@ -199,11 +235,12 @@ async fn check_file_get(
     if let Some(identity) = &identity {
         audit_service_token(&state.db, identity, "GET /api/files/check", Some(&hash));
     }
-    match resolve_checked_file(&state, identity.as_ref(), &hash) {
+    match resolve_checked_file(&state, identity.as_ref(), &hash, false) {
         Some(record) => (
             StatusCode::OK,
             Json(json!({
                 "exists": true,
+                "integrity_verified": verify_physical_integrity(&state, &record, &hash),
                 "file_name": record.file_name,
                 "file_size": record.file_size,
                 "sha256": record.sha256,
@@ -1460,6 +1497,10 @@ async fn sync_manifest_handler(
         .db
         .list_pinned_folders(&identity.user_id, &query.device_id)
         .unwrap_or_default();
+    let retention_days = state
+        .db
+        .get_retention_days(&identity.user_id, &query.device_id)
+        .unwrap_or(crate::offload::DEFAULT_RETENTION_DAYS);
     let prefix = format!("users/{}/", identity.user_id);
     let files: Vec<_> = state
         .db
@@ -1479,7 +1520,7 @@ async fn sync_manifest_handler(
         .collect();
     (
         StatusCode::OK,
-        Json(json!({"device_id": query.device_id, "pinned": pinned, "files": files})),
+        Json(json!({"device_id": query.device_id, "pinned": pinned, "retention_days": retention_days, "files": files})),
     )
         .into_response()
 }
@@ -1709,5 +1750,91 @@ async fn discard_conflict_handler(
     match crate::conflicts::discard_conflict(&state.db, &state.config.storage_dir, &conflict) {
         Ok(()) => (StatusCode::OK, Json(json!({"discarded": id}))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response(),
+    }
+}
+
+// --- Remoção automática (#65): prazo por dispositivo ---
+
+#[derive(Debug, Deserialize)]
+pub struct RetentionPayload {
+    pub device_id: String,
+    pub retention_days: i64,
+}
+
+async fn get_retention_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<PinnedQuery>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if !valid_device_id(&query.device_id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id inválido"})),
+        )
+            .into_response();
+    }
+    match state
+        .db
+        .get_retention_days(&identity.user_id, &query.device_id)
+    {
+        Ok(days) => (
+            StatusCode::OK,
+            Json(json!({"device_id": query.device_id, "retention_days": days})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn set_retention_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Json(payload): Json<RetentionPayload>,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    if !valid_device_id(&payload.device_id) || !(1..=3650).contains(&payload.retention_days) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "device_id ou retention_days inválido"})),
+        )
+            .into_response();
+    }
+    audit_service_token(
+        &state.db,
+        &identity,
+        "PUT /api/sync/retention",
+        Some(&payload.device_id),
+    );
+    match state.db.set_retention_days(
+        &identity.user_id,
+        &payload.device_id,
+        payload.retention_days,
+    ) {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({"device_id": payload.device_id, "retention_days": payload.retention_days})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
     }
 }
