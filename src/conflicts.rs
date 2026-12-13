@@ -21,7 +21,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UploadOutcome {
-    /// "accepted" | "won" | "lost"
+    /// "accepted" | "won" | "lost" | "tombstoned"
     pub outcome: &'static str,
     pub conflict_id: Option<i64>,
     pub sha256: String,
@@ -93,11 +93,29 @@ pub fn adjudicate_upload(
     user_id: &str,
     rel_path: &str,
     bytes: &[u8],
-    declared_mtime: i64,
+    declared_mtime: Option<i64>,
     base_sha256: Option<&str>,
     device_id: Option<&str>,
 ) -> Result<UploadOutcome, String> {
     let arrived_at = now_ms();
+    // Anti-ressurreição (#67): caminho com tombstone só aceita
+    // recriação declarada depois da exclusão.
+    if let Some(tombstone) = db
+        .get_tombstone(user_id, rel_path, arrived_at)
+        .map_err(|e| e.to_string())?
+    {
+        if crate::tombstones::recreation_allowed(&tombstone, declared_mtime) {
+            db.clear_tombstone(user_id, rel_path)
+                .map_err(|e| e.to_string())?;
+        } else {
+            return Ok(UploadOutcome {
+                outcome: "tombstoned",
+                conflict_id: None,
+                sha256: tombstone.sha256.unwrap_or_else(|| sha256_hex(bytes)),
+            });
+        }
+    }
+    let declared_mtime = declared_mtime.unwrap_or(arrived_at);
     let incoming_sha = sha256_hex(bytes);
     let canonical = format!("users/{}/{}", user_id, rel_path);
     let physical: PathBuf = storage_dir.join(&canonical);

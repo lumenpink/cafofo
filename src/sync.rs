@@ -137,6 +137,9 @@ pub enum SyncAction {
     /// Base divergiu no servidor: não sobrescrever; resolução é o
     /// conflito no servidor (#60).
     Conflict { path: String },
+    /// Apagado em todos os dispositivos (#67): apagar a cópia local,
+    /// nunca ressuscitar com upload pendente.
+    DeleteLocal { path: String },
 }
 
 /// Plano de reconciliação. Não executa nada: devolve o que fazer,
@@ -146,6 +149,7 @@ pub fn plan_sync(
     remote: &[ManifestEntry],
     pins: &[String],
     queue: &OfflineQueue,
+    tombstones: &[String],
 ) -> Vec<SyncAction> {
     let local_map: BTreeMap<&str, &ManifestEntry> =
         local.iter().map(|e| (e.path.as_str(), e)).collect();
@@ -161,11 +165,22 @@ pub fn plan_sync(
     paths.extend(local_map.keys());
     paths.extend(remote_map.keys());
     paths.extend(pending_map.keys());
+    paths.extend(tombstones.iter().map(|t| t.as_str()));
     paths.sort_unstable();
     paths.dedup();
 
     let mut plan = Vec::new();
     for path in paths {
+        // Tombstone (#67) manda em tudo: apaga local e descarta
+        // pendência, para dispositivo offline não ressuscitar.
+        if tombstones.iter().any(|t| t == path) {
+            if local_map.contains_key(path) || pending_map.contains_key(path) {
+                plan.push(SyncAction::DeleteLocal {
+                    path: path.to_string(),
+                });
+            }
+            continue;
+        }
         if let Some(change) = pending_map.get(path) {
             match change.op {
                 PendingOp::Delete => plan.push(SyncAction::DeleteRemote {

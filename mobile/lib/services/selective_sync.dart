@@ -108,3 +108,12 @@ class OfflineQueue {
 
   void remove(String path) => pending.removeWhere((c) => c.path == path);
 }
+
+/// Apagar em todos (#67): caminhos locais que têm tombstone devem
+/// ser apagados do dispositivo e nunca reenviados — é o que impede
+/// dispositivo offline de ressuscitar arquivo apagado.
+List<String> tombstoneDeletions(
+    List<String> localPaths, List<String> tombstones) {
+  final dead = tombstones.toSet();
+  return localPaths.where(dead.contains).toList();
+}

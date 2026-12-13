@@ -115,7 +115,7 @@ fn plano_download_ondemand_upload_delete_conflito() {
         declared_mtime: 700,
         queued_at: 700,
     });
-    let plan = plan_sync(&local, &remote, &pins, &q);
+    let plan = plan_sync(&local, &remote, &pins, &q, &[]);
     assert!(plan.contains(&SyncAction::Download {
         path: "Drive/Base/falta.md".into()
     }));

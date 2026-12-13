@@ -114,6 +114,52 @@ class ApiClient {
     }
   }
 
+  /// Apagar em todos os dispositivos (ADR-007, #67): ação explícita
+  /// com confirmação de escopo; diferente de remover só daqui (#65).
+  Future<bool> deleteEverywhere(String path, {String deviceId = 'app'}) async {
+    try {
+      final encoded = path.split('/').map(Uri.encodeComponent).join('/');
+      final uri = Uri.parse(
+          '${config.cleanBaseUrl}/api/sync/files/$encoded?confirm=all&device_id=$deviceId');
+      final response = await _client.delete(uri, headers: _headers);
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Tombstones pendentes para este dispositivo: apagar local e
+  /// confirmar, para não ressuscitar arquivo apagado em todos.
+  Future<List<String>> getPendingTombstones(String deviceId) async {
+    try {
+      final uri = Uri.parse(
+          '${config.cleanBaseUrl}/api/sync/tombstones?device_id=$deviceId');
+      final response = await _client.get(uri, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return (data['tombstones'] as List<dynamic>? ?? [])
+          .map((t) => (t as Map<String, dynamic>)['path'] as String)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<bool> ackTombstones(String deviceId, List<String> paths) async {
+    try {
+      final uri =
+          Uri.parse('${config.cleanBaseUrl}/api/sync/tombstones/ack');
+      final headers = Map<String, String>.from(_headers);
+      headers['Content-Type'] = 'application/json';
+      final response = await _client.post(uri,
+          headers: headers,
+          body: jsonEncode({'device_id': deviceId, 'paths': paths}));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Alias semântico para verificação rápida de hash SHA-256.
   Future<bool> checkHash(String sha256) async => checkFileExists(sha256);
 
