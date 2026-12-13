@@ -79,6 +79,41 @@ class ApiClient {
     }
   }
 
+  /// Favoritos sincronizados (ADR-007, #66): estado da usuária no
+  /// servidor, vale em todos os dispositivos e na web.
+  Future<List<String>> getFavorites() async {
+    try {
+      final uri = Uri.parse('${config.cleanBaseUrl}/api/sync/favorites');
+      final response = await _client.get(uri, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return (data['favorites'] as List<dynamic>? ?? [])
+          .map((e) => e as String)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<bool> setFavorite(String path, bool favorite) async {
+    try {
+      if (favorite) {
+        final uri = Uri.parse('${config.cleanBaseUrl}/api/sync/favorites');
+        final headers = Map<String, String>.from(_headers);
+        headers['Content-Type'] = 'application/json';
+        final response = await _client.put(uri,
+            headers: headers, body: jsonEncode({'path': path}));
+        return response.statusCode == 200;
+      }
+      final uri = Uri.parse(
+          '${config.cleanBaseUrl}/api/sync/favorites?path=${Uri.encodeComponent(path)}');
+      final response = await _client.delete(uri, headers: _headers);
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Alias semântico para verificação rápida de hash SHA-256.
   Future<bool> checkHash(String sha256) async => checkFileExists(sha256);
 

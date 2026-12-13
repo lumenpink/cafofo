@@ -115,6 +115,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/sync/manifest", get(sync_manifest_handler))
         .route(
+            "/api/sync/favorites",
+            get(list_favorites_handler)
+                .put(favorite_handler)
+                .delete(unfavorite_handler),
+        )
+        .route(
             "/api/sync/retention",
             get(get_retention_handler).put(set_retention_handler),
         )
@@ -1497,6 +1503,10 @@ async fn sync_manifest_handler(
         .db
         .list_pinned_folders(&identity.user_id, &query.device_id)
         .unwrap_or_default();
+    let favorites = state
+        .db
+        .list_favorites(&identity.user_id)
+        .unwrap_or_default();
     let retention_days = state
         .db
         .get_retention_days(&identity.user_id, &query.device_id)
@@ -1515,12 +1525,13 @@ async fn sync_manifest_handler(
                 "size": f.file_size,
                 "mtime": f.mtime,
                 "pinned": crate::sync::is_pinned(&rel, &pinned),
+                "favorite": favorites.contains(&rel),
             }))
         })
         .collect();
     (
         StatusCode::OK,
-        Json(json!({"device_id": query.device_id, "pinned": pinned, "retention_days": retention_days, "files": files})),
+        Json(json!({"device_id": query.device_id, "pinned": pinned, "retention_days": retention_days, "favorites": favorites, "files": files})),
     )
         .into_response()
 }
@@ -1829,6 +1840,107 @@ async fn set_retention_handler(
         Ok(()) => (
             StatusCode::OK,
             Json(json!({"device_id": payload.device_id, "retention_days": payload.retention_days})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+// --- Favorito (#66) ---
+
+#[derive(Debug, Deserialize)]
+pub struct FavoritePayload {
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FavoriteQuery {
+    pub path: Option<String>,
+}
+
+async fn list_favorites_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    match state.db.list_favorites(&identity.user_id) {
+        Ok(favorites) => (StatusCode::OK, Json(json!({"favorites": favorites}))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": e.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn favorite_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Json(payload): Json<FavoritePayload>,
+) -> Response {
+    set_favorite_response(state, peer_ip, headers, &payload.path, true).await
+}
+
+async fn unfavorite_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Query(query): Query<FavoriteQuery>,
+) -> Response {
+    set_favorite_response(
+        state,
+        peer_ip,
+        headers,
+        query.path.as_deref().unwrap_or(""),
+        false,
+    )
+    .await
+}
+
+async fn set_favorite_response(
+    state: AppState,
+    peer_ip: std::net::IpAddr,
+    headers: HeaderMap,
+    raw_path: &str,
+    favorite: bool,
+) -> Response {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(err) => return err.into_http_response(),
+    };
+    if let Err(resp) = ensure_write_allowed(&identity) {
+        return *resp;
+    }
+    let Some(path) = crate::sync::normalize_rel_path(raw_path) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "caminho inválido"})),
+        )
+            .into_response();
+    };
+    audit_service_token(
+        &state.db,
+        &identity,
+        if favorite {
+            "PUT /api/sync/favorites"
+        } else {
+            "DELETE /api/sync/favorites"
+        },
+        Some(&path),
+    );
+    match state.db.set_favorite(&identity.user_id, &path, favorite) {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({"path": path, "favorite": favorite})),
         )
             .into_response(),
         Err(e) => (

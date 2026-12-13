@@ -49,6 +49,11 @@ async fn api_favoritos_sincronizados_e_manifesto() {
         "image/jpeg",
     )
     .unwrap();
+    // Arquivos físicos para a listagem web (/api/files).
+    let fotos = config.storage_dir.join("users/default/Fotos");
+    std::fs::create_dir_all(&fotos).unwrap();
+    std::fs::write(fotos.join("querida.jpg"), b"querida").unwrap();
+    std::fs::write(fotos.join("comum.jpg"), b"comum").unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -123,13 +128,11 @@ async fn api_favoritos_sincronizados_e_manifesto() {
         .json()
         .await
         .unwrap();
-    // Diretório pode não existir fisicamente no teste; se listar,
-    // o campo existe. (A marca é verificada no manifesto acima.)
-    if let Some(arr) = items.as_array() {
-        for item in arr {
-            assert!(item.get("favorite").is_some(), "item sem favorite: {item}");
-        }
-    }
+    let arr = items.as_array().expect("listagem web é array");
+    let querida = arr.iter().find(|i| i["name"] == "querida.jpg").unwrap();
+    assert_eq!(querida["favorite"], true);
+    let comum = arr.iter().find(|i| i["name"] == "comum.jpg").unwrap();
+    assert_eq!(comum["favorite"], false);
 
     // Desfavoritar tira a marca, não apaga o arquivo.
     let res = client
@@ -150,8 +153,5 @@ async fn api_favoritos_sincronizados_e_manifesto() {
         .await
         .unwrap();
     assert_eq!(v["favorites"], json!([]));
-    assert!(db
-        .get_file_by_hash("sha-querida")
-        .unwrap()
-        .is_some());
+    assert!(db.get_file_by_hash("sha-querida").unwrap().is_some());
 }

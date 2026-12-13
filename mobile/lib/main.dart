@@ -203,6 +203,22 @@ class _MocamboAppState extends State<MocamboApp> {
     super.dispose();
   }
 
+  Future<void> _toggleFavorite(MediaItem item) async {
+    setState(() => item.favorite = !item.favorite);
+    final relPath = item.originalRelativePath.isNotEmpty
+        ? item.originalRelativePath
+        : item.fileName;
+    final ok = await _apiClient.setFavorite(relPath, item.favorite);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Favorito salvo localmente; sincroniza quando houver rede.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _handleOffload() async {
     final result = await _offloadManager.processOffload(_items);
     if (!mounted) return;
@@ -228,6 +244,7 @@ class _MocamboAppState extends State<MocamboApp> {
         onTriggerSync: _handleSyncWithServer,
         onRefresh: _handleScanMedia,
         onOpenSettings: () => setState(() => _currentIndex = 2),
+        onToggleFavorite: _toggleFavorite,
       ),
       SearchPage(apiClient: _apiClient),
       SettingsPage(

@@ -25,6 +25,8 @@ pub struct FileItem {
     pub size: u64,
     pub modified: u64,
     pub mime_type: String,
+    /// Favorito (#66): mantém no dispositivo indefinidamente.
+    pub favorite: bool,
 }
 
 pub async fn web_ui_handler() -> Response {
@@ -104,6 +106,7 @@ pub async fn list_files_handler(
                 size: 0,
                 modified: (sf.created_at / 1000).max(0) as u64,
                 mime_type: "inode/directory".to_string(),
+                favorite: false,
             })
             .collect();
         return (StatusCode::OK, Json(items)).into_response();
@@ -150,6 +153,12 @@ pub async fn list_files_handler(
         return (StatusCode::NOT_FOUND, "Diretório não encontrado").into_response();
     }
 
+    let favorites: std::collections::HashSet<String> = state
+        .db
+        .list_favorites(&identity.user_id)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
     let mut items = Vec::new();
     let entries = match fs::read_dir(&target_dir) {
         Ok(e) => e,
@@ -199,6 +208,7 @@ pub async fn list_files_handler(
                 .to_string()
         };
 
+        let favorite = !is_dir && favorites.contains(item_rel.trim_start_matches('/'));
         items.push(FileItem {
             name: file_name,
             path: item_rel,
@@ -206,6 +216,7 @@ pub async fn list_files_handler(
             size,
             modified,
             mime_type,
+            favorite,
         });
     }
 
@@ -222,6 +233,7 @@ pub async fn list_files_handler(
                     size: 0,
                     modified: 0,
                     mime_type: "inode/directory".to_string(),
+                    favorite: false,
                 });
             }
         }
@@ -598,11 +610,26 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
             iconHtml = `<img class="item-thumb" src="/raw${encodeURI(item.path)}" loading="lazy" alt="${escapeHtml(item.name)}">`;
           }
 
+          const starHtml = item.is_dir ? '' :
+            `<button class="fav-btn" title="${item.favorite ? 'Desfavoritar' : 'Favoritar (mantém no dispositivo)'}" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:${item.favorite ? 'var(--amber)' : 'var(--text-muted)'};">${item.favorite ? '★' : '☆'}</button>`;
           card.innerHTML = `
             ${iconHtml}
             <div class="item-name">${escapeHtml(item.name)}</div>
             <div class="item-meta">${item.is_dir ? 'Pasta' : formatBytes(item.size)}</div>
+            ${starHtml}
           `;
+          const favBtn = card.querySelector('.fav-btn');
+          if (favBtn) {
+            favBtn.onclick = async (ev) => {
+              ev.stopPropagation();
+              const rel = item.path.replace(/^\//, '');
+              const res = item.favorite
+                ? await fetch('/api/sync/favorites?path=' + encodeURIComponent(rel), { method: 'DELETE' })
+                : await fetch('/api/sync/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: rel }) });
+              if (res.ok) loadDirectory(currentPath);
+              else alert('Falhou ao favoritar: ' + res.status);
+            };
+          }
 
           card.onclick = () => {
             if (item.is_dir) {

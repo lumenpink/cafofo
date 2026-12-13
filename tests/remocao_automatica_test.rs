@@ -24,27 +24,62 @@ fn motor_remocao_guardas_e_motivos() {
     let pins = vec!["Drive/Base".to_string()];
 
     // Vencido e confirmado no servidor: remove.
-    let d = decide(&entry("Fotos/velha.jpg", 91, now), now, 90, &pins, true);
+    let d = decide(
+        &entry("Fotos/velha.jpg", 91, now),
+        now,
+        90,
+        &pins,
+        true,
+        false,
+    );
     assert!(d.remove);
     assert_eq!(d.reason, None);
 
     // Vencido sem confirmação: não apaga, motivo registrado.
-    let d = decide(&entry("Fotos/velha.jpg", 91, now), now, 90, &pins, false);
+    let d = decide(
+        &entry("Fotos/velha.jpg", 91, now),
+        now,
+        90,
+        &pins,
+        false,
+        false,
+    );
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::NotConfirmedOnServer));
 
     // Pasta fixada nunca entra, mesmo vencida e confirmada.
-    let d = decide(&entry("Drive/Base/nota.md", 365, now), now, 90, &pins, true);
+    let d = decide(
+        &entry("Drive/Base/nota.md", 365, now),
+        now,
+        90,
+        &pins,
+        true,
+        false,
+    );
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::PinnedFolder));
 
     // Dentro do prazo: mantém (15 dias não remove mais: padrão é 90).
-    let d = decide(&entry("Fotos/nova.jpg", 15, now), now, 90, &pins, true);
+    let d = decide(
+        &entry("Fotos/nova.jpg", 15, now),
+        now,
+        90,
+        &pins,
+        true,
+        false,
+    );
     assert!(!d.remove);
     assert_eq!(d.reason, Some(KeepReason::TooRecent));
 
     // Prazo configurável por dispositivo: 30 dias remove aos 31.
-    let d = decide(&entry("Fotos/media.jpg", 31, now), now, 30, &pins, true);
+    let d = decide(
+        &entry("Fotos/media.jpg", 31, now),
+        now,
+        30,
+        &pins,
+        true,
+        false,
+    );
     assert!(d.remove);
 }
 

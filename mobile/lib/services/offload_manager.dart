@@ -7,6 +7,7 @@ import 'selective_sync.dart';
 /// Por que um arquivo continua no dispositivo (ADR-007, #65).
 /// É o motivo registrado para a lista de auditoria do #68.
 enum KeepReason {
+  favorite,
   tooRecent,
   pinnedFolder,
   notConfirmedOnServer,
@@ -14,6 +15,7 @@ enum KeepReason {
 
 extension KeepReasonName on KeepReason {
   String get wireName => switch (this) {
+        KeepReason.favorite => 'favorite',
         KeepReason.tooRecent => 'too_recent',
         KeepReason.pinnedFolder => 'pinned_folder',
         KeepReason.notConfirmedOnServer => 'not_confirmed_on_server',
@@ -97,6 +99,12 @@ class OffloadManager {
         skipped++;
         decisions
             .add(OffloadDecision(path: relPath, remove: false, reason: reason));
+      }
+
+      // Guarda 0: favorito mantém indefinidamente (ADR-007, #66).
+      if (item.favorite) {
+        keep(KeepReason.favorite);
+        continue;
       }
 
       // Guarda 1: pasta fixada é cópia integral, não cache.
