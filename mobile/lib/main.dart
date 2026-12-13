@@ -4,10 +4,12 @@ import 'config/app_config.dart';
 import 'models/media_item.dart';
 import 'services/api_client.dart';
 import 'services/media_scanner.dart';
+import 'services/offload_audit.dart';
 import 'services/offload_manager.dart';
 import 'services/permission_service.dart';
 import 'services/webdav_sync.dart';
 import 'views/gallery_page.dart';
+import 'views/offload_audit_page.dart';
 import 'views/search_page.dart';
 import 'views/settings_page.dart';
 
@@ -259,6 +261,68 @@ class _MocamboAppState extends State<MocamboApp> {
     );
   }
 
+  Future<void> _auditAction(AuditItem entry, AuditAction action) async {
+    final item = entry.item;
+    switch (action) {
+      case AuditAction.removeRestriction:
+        // Hoje a restrição removível no app é o favorito (#66);
+        // desafixar pasta entra com a tela de pastas fixadas (#59).
+        if (item.favorite) await _toggleFavorite(item);
+        break;
+      case AuditAction.deleteDirectly:
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Apagar só deste aparelho?'),
+            content: Text(
+              '"${item.fileName}" sai deste dispositivo. '
+              'Se estiver no servidor, continua lá; '
+              'não é apagar em todos.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Apagar daqui'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+        try {
+          final file = File(item.filePath);
+          if (file.existsSync()) file.deleteSync();
+        } catch (_) {}
+        setState(() => item.syncStatus = SyncStatus.offloaded);
+        break;
+      case AuditAction.syncAndDelete:
+        final uploaded = await _webDavSync.uploadMedia(item);
+        final confirmedOnServer =
+            uploaded && await _apiClient.checkFileExists(item.sha256);
+        if (!mounted) return;
+        if (!confirmedOnServer) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não confirmado no servidor: arquivo mantido neste aparelho.',
+              ),
+            ),
+          );
+          return;
+        }
+        try {
+          final file = File(item.filePath);
+          if (file.existsSync()) file.deleteSync();
+        } catch (_) {}
+        setState(() => item.syncStatus = SyncStatus.offloaded);
+        break;
+    }
+    if (mounted) setState(() {});
+  }
+
   Future<void> _handleOffload() async {
     final result = await _offloadManager.processOffload(_items);
     if (!mounted) return;
@@ -283,11 +347,16 @@ class _MocamboAppState extends State<MocamboApp> {
         onTriggerOffload: _handleOffload,
         onTriggerSync: _handleSyncWithServer,
         onRefresh: _handleScanMedia,
-        onOpenSettings: () => setState(() => _currentIndex = 2),
+        onOpenSettings: () => setState(() => _currentIndex = 3),
         onToggleFavorite: _toggleFavorite,
         onDeleteEverywhere: _deleteEverywhere,
       ),
       SearchPage(apiClient: _apiClient),
+      OffloadAuditPage(
+        items: _items,
+        config: _config,
+        onAction: _auditAction,
+      ),
       SettingsPage(
         config: _config,
         onConfigSaved: _updateConfig,
@@ -308,6 +377,8 @@ class _MocamboAppState extends State<MocamboApp> {
           destinations: const [
             NavigationDestination(icon: Icon(Icons.photo_library), label: 'Galeria'),
             NavigationDestination(icon: Icon(Icons.search), label: 'Busca'),
+            NavigationDestination(
+                icon: Icon(Icons.fact_check_outlined), label: 'Auditoria'),
             NavigationDestination(icon: Icon(Icons.settings), label: 'Ajustes'),
           ],
         ),

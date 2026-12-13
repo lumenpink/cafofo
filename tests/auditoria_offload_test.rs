@@ -1,6 +1,4 @@
-use mocambo::offload::{
-    audit_old_files, decide, AuditAction, AuditEntry, KeepReason, LocalEntry,
-};
+use mocambo::offload::{audit_old_files, decide, AuditAction, AuditEntry, KeepReason, LocalEntry};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -51,7 +49,10 @@ fn auditoria_razoes_acoes_e_ordem() {
         ]
     );
     let by_path = |p: &str| items.iter().find(|i| i.path == p).unwrap();
-    assert_eq!(by_path("Drive/Base/nota.md").reason, Some(KeepReason::PinnedFolder));
+    assert_eq!(
+        by_path("Drive/Base/nota.md").reason,
+        Some(KeepReason::PinnedFolder)
+    );
     assert_eq!(by_path("Drive/Base/nota.md").age_days, 300);
     assert!(by_path("Drive/Base/nota.md")
         .actions
