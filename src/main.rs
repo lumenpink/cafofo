@@ -174,6 +174,144 @@ fn run_user_config_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Erro
     Ok(true)
 }
 
+/// CLI do updater (#12): `mocambo check-update|update|generate-manifest`.
+/// Retorna `true` se o comando foi tratado e o servidor não deve subir.
+fn run_updater_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
+    use mocambo::updater::{
+        base_url_from, build_manifest, check_update, install_path, now_unix, rfc3339_now,
+        run_update, CheckRequest, UpdateOutcome, UpdateRequest, DEFAULT_BASE_URL,
+    };
+    use mocambo::user_config::{
+        config_path, effective_channel, process_env, state_path, Channel, UserConfig,
+    };
+    use std::str::FromStr;
+
+    let Some(command) = args.get(1).map(String::as_str) else {
+        return Ok(false);
+    };
+    if !matches!(command, "check-update" | "update" | "generate-manifest") {
+        return Ok(false);
+    }
+
+    let env = process_env();
+    let mut flag_channel: Option<Channel> = None;
+    let mut flag_base: Option<String> = None;
+    let mut flag_version: Option<String> = None;
+    let mut flag_dir: Option<String> = None;
+    let mut flag_published_at: Option<String> = None;
+    let mut force = false;
+
+    let rest = &args[2..];
+    let mut i = 0;
+    while i < rest.len() {
+        let arg = rest[i].as_str();
+        let value = |i: &mut usize| -> Result<String, Box<dyn std::error::Error>> {
+            *i += 1;
+            rest.get(*i)
+                .cloned()
+                .ok_or_else(|| format!("{arg} exige um valor").into())
+        };
+        match arg {
+            "--channel" => flag_channel = Some(Channel::from_str(&value(&mut i)?)?),
+            "--base-url" => flag_base = Some(value(&mut i)?),
+            "--version" => flag_version = Some(value(&mut i)?),
+            "--dir" => flag_dir = Some(value(&mut i)?),
+            "--published-at" => flag_published_at = Some(value(&mut i)?),
+            "--force" => force = true,
+            other => return Err(format!("argumento desconhecido: {other}").into()),
+        }
+        i += 1;
+    }
+
+    if command == "generate-manifest" {
+        let channel = flag_channel.ok_or("generate-manifest exige --channel <stable|nightly>")?;
+        let version = flag_version.ok_or("generate-manifest exige --version <versão>")?;
+        let dir = flag_dir.ok_or("generate-manifest exige --dir <diretório>")?;
+        let base = flag_base
+            .clone()
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+        let published = flag_published_at.unwrap_or_else(rfc3339_now);
+        let manifest = build_manifest(
+            channel,
+            &version,
+            std::path::Path::new(&dir),
+            &base,
+            &published,
+        )?;
+        let out = std::path::Path::new(&dir).join(format!("{}.json", channel.as_str()));
+        std::fs::write(&out, manifest.to_json())?;
+        println!("{}", out.display());
+        return Ok(true);
+    }
+
+    let config = UserConfig::load(&config_path(&env))?;
+    let channel = effective_channel(
+        flag_channel,
+        env.get("MOCAMBO_CHANNEL").map(String::as_str),
+        &config,
+    );
+    let base_url = base_url_from(&env, flag_base.as_deref());
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+
+    match command {
+        "check-update" => {
+            let check = check_update(&CheckRequest {
+                base_url,
+                channel,
+                force,
+                current_version: current_version.clone(),
+                config,
+                state_path: state_path(&env),
+                now_unix: now_unix(),
+            })?;
+            match (&check.latest_version, check.update_available, check.pinned) {
+                (Some(latest), true, _) => {
+                    println!(
+                        "atualização disponível: {current_version} → {latest} (canal {})",
+                        channel.as_str()
+                    );
+                }
+                (Some(latest), false, true) => {
+                    println!(
+                        "versão {latest} no canal {}, mas o pin bloqueia (atual: {current_version})",
+                        channel.as_str()
+                    );
+                }
+                (Some(latest), false, false) => {
+                    println!(
+                        "sem atualização: atual {current_version}, canal {} tem {latest}",
+                        channel.as_str()
+                    );
+                }
+                (None, _, _) => println!("sem atualização (atual: {current_version})"),
+            }
+        }
+        "update" => {
+            let outcome = run_update(&UpdateRequest {
+                base_url,
+                channel,
+                force,
+                current_version,
+                config,
+                target: install_path(&env),
+            })?;
+            match outcome {
+                UpdateOutcome::Updated { version, backup } => {
+                    println!(
+                        "mocambo atualizado para {version} (backup: {})",
+                        backup.display()
+                    );
+                }
+                UpdateOutcome::AlreadyCurrent { version } => {
+                    println!("mocambo já está atualizado ({version})");
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+    Ok(true)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
@@ -186,9 +324,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if run_user_config_cli(&args)? {
         return Ok(());
     }
+    if run_updater_cli(&args)? {
+        return Ok(());
+    }
     if run_service_token_cli(&args)? {
         return Ok(());
     }
+
+    // #12: checagem de atualização em segundo plano (não-bloqueante,
+    // stderr, silêncio se pinado/dentro do intervalo).
+    mocambo::updater::startup_check_async();
 
     tracing_subscriber::fmt::init();
 

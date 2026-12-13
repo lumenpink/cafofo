@@ -41,8 +41,10 @@ fn manifest_json(version: &str, sha: &str, size: usize) -> String {
 fn banca_fixture(script: &str, version: &str) -> (TempDir, String) {
     let dir = TempDir::new().unwrap();
     let bytes = script.as_bytes();
+    std::fs::create_dir_all(dir.path().join("stable")).unwrap();
     std::fs::write(
-        dir.path().join(format!("mocambo-{version}-linux-amd64")),
+        dir.path()
+            .join(format!("stable/mocambo-{version}-linux-amd64")),
         bytes,
     )
     .unwrap();
@@ -77,7 +79,8 @@ fn test_manifesto_parse_selecao_e_schema() {
     assert!(m.artifact_for("windows-amd64").is_none());
 
     // schema_version desconhecido é recusado, não ignorado.
-    let bad = manifest_json("1.2.3", "ab", 42).replace("\"schema_version\": 1", "\"schema_version\": 99");
+    let bad =
+        manifest_json("1.2.3", "ab", 42).replace("\"schema_version\": 1", "\"schema_version\": 99");
     assert!(Manifest::parse(&bad).is_err());
     assert!(Manifest::parse("não é json").is_err());
 }
@@ -108,7 +111,7 @@ fn test_url_do_manifesto_e_sha() {
     );
     assert_eq!(
         sha256_hex(b"abc"),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f96115ad"
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
 }
 
@@ -202,9 +205,12 @@ fn test_install_update_backup_e_rollback() {
 
     // Binário que falha no --version: rollback restaura o anterior.
     let quebrado = "#!/bin/sh\nexit 1\n";
-    assert!(
-        install_update(quebrado.as_bytes(), &artifact_for(quebrado.as_bytes()), &target).is_err()
-    );
+    assert!(install_update(
+        quebrado.as_bytes(),
+        &artifact_for(quebrado.as_bytes()),
+        &target
+    )
+    .is_err());
     assert_eq!(
         std::fs::read_to_string(&target).unwrap(),
         novo,
@@ -251,7 +257,10 @@ fn test_install_path_padrao_e_override() {
     );
     let env2: HashMap<String, String> = [
         ("HOME".to_string(), "/home/lumen".to_string()),
-        ("MOCAMBO_INSTALL_PATH".to_string(), "/tmp/x/mocambo".to_string()),
+        (
+            "MOCAMBO_INSTALL_PATH".to_string(),
+            "/tmp/x/mocambo".to_string(),
+        ),
     ]
     .into_iter()
     .collect();
@@ -280,10 +289,11 @@ fn test_cli_check_update_e_update_com_fixture() {
     std::fs::write(&install, "#!/bin/sh\necho velho\n").unwrap();
     std::fs::set_permissions(&install, std::fs::Permissions::from_mode(0o755)).unwrap();
 
+    let cfg_home = home.path().join("cfg");
     let envs: Vec<(&str, &str)> = vec![
         ("HOME", home.path().to_str().unwrap()),
         ("XDG_STATE_HOME", state_home.to_str().unwrap()),
-        ("XDG_CONFIG_HOME", home.path().join("cfg").to_str().unwrap()),
+        ("XDG_CONFIG_HOME", cfg_home.to_str().unwrap()),
         ("MOCAMBO_UPDATE_BASE_URL", &base),
         ("MOCAMBO_INSTALL_PATH", install.to_str().unwrap()),
     ];
