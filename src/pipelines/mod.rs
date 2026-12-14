@@ -20,9 +20,6 @@ const RESERVED_SUBDIRS: [&str; 4] = ["saida", "processados", "erro", "acervo"];
 pub enum PipelineMode {
     IngestRef,
     Transform,
-    /// #64: gatilho por silêncio — pasta recursiva, um disparo após
-    /// `debounce_secs` sem alteração gravada no servidor.
-    Debounce,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -45,26 +42,14 @@ fn default_max_attempts() -> u32 {
     5
 }
 
-/// #64: 15 minutos de silêncio, decisão da Lumen (ADR-006).
-fn default_debounce_secs() -> u64 {
-    900
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipelineRule {
     pub id: String,
     pub folder: String,
     pub mode: PipelineMode,
-    /// Webhook. Obrigatório em `ingest_ref`/`transform`; em `debounce`
-    /// é opcional se houver `command` (validado no disparo).
+    /// Webhook do serviço que recebe o arquivo.
     #[serde(default)]
     pub endpoint: String,
-    /// #64 (`debounce`): argv executado sem shell ao fim do silêncio.
-    #[serde(default)]
-    pub command: Option<Vec<String>>,
-    /// #64 (`debounce`): segundos de silêncio antes do disparo.
-    #[serde(default = "default_debounce_secs")]
-    pub debounce_secs: u64,
     pub preset: Option<String>,
     pub auth_token: Option<String>,
     pub auth_token_env: Option<String>,
@@ -149,45 +134,12 @@ impl PipelinesConfig {
         self.match_inbox_entry(canonical_path).is_some()
     }
 
-    /// #64: regras `debounce` cuja pasta contém `canonical_path`
-    /// (recursivo, incluindo a própria pasta). Lixo de SO/temporários
-    /// e segmentos `.git` não disparam — o versionamento da base não
-    /// pode reagendar a si mesmo.
-    pub fn match_debounce_rules(&self, canonical_path: &str) -> Vec<(&PipelineRule, String)> {
-        let clean = canonical_path.trim_matches('/');
-        let Some(after_users) = clean.strip_prefix("users/") else {
-            return Vec::new();
-        };
-        let Some((user_id, rel)) = after_users.split_once('/') else {
-            return Vec::new();
-        };
-        if rel.split('/').any(|seg| seg == ".git") {
-            return Vec::new();
-        }
-        let file_name = rel.rsplit('/').next().unwrap_or(rel);
-        if is_ignored_filename(file_name) {
-            return Vec::new();
-        }
-        self.pipelines
-            .iter()
-            .filter(|rule| rule.mode == PipelineMode::Debounce)
-            .filter(|rule| {
-                let folder = rule.normalized_folder();
-                !folder.is_empty() && (rel == folder || rel.starts_with(&format!("{folder}/")))
-            })
-            .map(|rule| (rule, user_id.to_string()))
-            .collect()
-    }
-
     fn match_inbox_entry(&self, canonical_path: &str) -> Option<(String, &PipelineRule, String)> {
         let clean = canonical_path.trim_matches('/');
         let after_users = clean.strip_prefix("users/")?;
         let (user_id, rel) = after_users.split_once('/')?;
 
         for rule in &self.pipelines {
-            if rule.mode == PipelineMode::Debounce {
-                continue;
-            }
             let folder = rule.normalized_folder();
             if folder.is_empty() {
                 continue;
@@ -209,11 +161,6 @@ impl PipelinesConfig {
             return false;
         }
         for rule in &self.pipelines {
-            // #64: pasta de debounce é a base da usuária, reorganizar
-            // (DELETE/MOVE) é permitido e só reagenda o gatilho.
-            if rule.mode == PipelineMode::Debounce {
-                continue;
-            }
             let folder = rule.normalized_folder();
             if folder.is_empty() {
                 continue;
@@ -235,11 +182,6 @@ impl PipelinesConfig {
                 continue;
             }
             let base = user_root.join(&folder);
-            if rule.mode == PipelineMode::Debounce {
-                // #64: só a pasta; sem saida/erro/acervo na base.
-                std::fs::create_dir_all(&base)?;
-                continue;
-            }
             std::fs::create_dir_all(base.join("erro"))?;
             match rule.mode {
                 PipelineMode::IngestRef => {
@@ -249,46 +191,9 @@ impl PipelinesConfig {
                     std::fs::create_dir_all(base.join("saida"))?;
                     std::fs::create_dir_all(base.join("processados"))?;
                 }
-                PipelineMode::Debounce => unreachable!("tratado acima"),
             }
         }
         Ok(())
-    }
-}
-
-/// #64: registra uma alteração gravada no servidor. Para cada regra
-/// `debounce` cuja pasta contém o caminho, agenda/reagenda o job
-/// único da (regra, usuária) para `agora + debounce_secs` — o relógio
-/// é a chegada no servidor, não o horário de edição declarado.
-pub fn note_server_change(
-    db: &Database,
-    pipelines: &PipelinesConfig,
-    canonical_path: &str,
-    notify: Option<&Notify>,
-) {
-    let matches = pipelines.match_debounce_rules(canonical_path);
-    if matches.is_empty() {
-        return;
-    }
-    let clean = canonical_path.trim_matches('/');
-    let file_name = clean.rsplit('/').next().unwrap_or(clean);
-    let now_ms = now_epoch_ms();
-    for (rule, user_id) in matches {
-        let delay_ms = (rule.debounce_secs as i64).saturating_mul(1000);
-        if let Err(e) = db.schedule_debounced_pipeline_job(
-            &rule.id,
-            &user_id,
-            clean,
-            file_name,
-            rule.max_attempts as i64,
-            delay_ms,
-            now_ms,
-        ) {
-            error!(pipeline = %rule.id, error = %e, "Falha ao agendar gatilho debounce");
-        }
-    }
-    if let Some(notify) = notify {
-        notify.notify_one();
     }
 }
 
@@ -425,11 +330,7 @@ async fn process_job(
     let outcome = match rule.mode {
         PipelineMode::IngestRef => execute_ingest_ref(config, db, client, rule, job).await,
         PipelineMode::Transform => execute_transform(config, db, indexer, client, rule, job).await,
-        PipelineMode::Debounce => execute_debounce(config, client, rule, job).await,
     };
-    // #64: a pasta de debounce é a fonte da verdade; falha nunca
-    // move/quarentena arquivo da base.
-    let quarantine = rule.mode != PipelineMode::Debounce;
 
     match outcome {
         DispatchOutcome::Success => {
@@ -442,9 +343,7 @@ async fn process_job(
                 error = %reason,
                 "Falha definitiva no pipeline; movendo para quarentena"
             );
-            if quarantine {
-                quarantine_job_file(config, rule, job, &reason);
-            }
+            quarantine_job_file(config, rule, job, &reason);
             let _ = db.fail_pipeline_job(job.id, &reason);
         }
         DispatchOutcome::TransientError(reason) => {
@@ -456,9 +355,7 @@ async fn process_job(
                     error = %reason,
                     "Tentativas esgotadas no pipeline; movendo para quarentena"
                 );
-                if quarantine {
-                    quarantine_job_file(config, rule, job, &reason);
-                }
+                quarantine_job_file(config, rule, job, &reason);
                 let _ = db.fail_pipeline_job(job.id, &reason);
             } else {
                 let shift = (job.attempts.saturating_sub(1)).min(6);
@@ -476,87 +373,6 @@ async fn process_job(
             }
         }
     }
-}
-
-/// #64: fim do silêncio. Executa o `command` (argv, sem shell) e/ou o
-/// webhook configurados, nessa ordem; retry repete os dois, então o
-/// montador (IndieInABox hoje, Trama depois) precisa ser idempotente.
-/// Quem versiona/reconstrói é quem recebe — aqui é só o gatilho.
-async fn execute_debounce(
-    config: &Config,
-    client: &reqwest::Client,
-    rule: &PipelineRule,
-    job: &PipelineJobRecord,
-) -> DispatchOutcome {
-    let has_command = rule
-        .command
-        .as_ref()
-        .is_some_and(|argv| argv.first().is_some_and(|a| !a.trim().is_empty()));
-    let has_endpoint = !rule.endpoint.trim().is_empty();
-    if !has_command && !has_endpoint {
-        return DispatchOutcome::PermanentError(
-            "regra debounce sem endpoint nem command configurados".to_string(),
-        );
-    }
-
-    if has_command {
-        let argv = rule.command.as_ref().unwrap();
-        let folder_phys = config.user_dir(&job.user_id).join(rule.normalized_folder());
-        let mut cmd = tokio::process::Command::new(&argv[0]);
-        cmd.args(&argv[1..])
-            .env("MOCAMBO_PIPELINE_ID", &rule.id)
-            .env("MOCAMBO_USER_ID", &job.user_id)
-            .env("MOCAMBO_FOLDER", rule.normalized_folder())
-            .env("MOCAMBO_SOURCE_PATH", &job.source_path);
-        if folder_phys.is_dir() {
-            cmd.current_dir(&folder_phys);
-        }
-        match tokio::time::timeout(Duration::from_secs(600), cmd.output()).await {
-            Ok(Ok(output)) if output.status.success() => {}
-            Ok(Ok(output)) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let tail: String = stderr
-                    .chars()
-                    .rev()
-                    .take(500)
-                    .collect::<String>()
-                    .chars()
-                    .rev()
-                    .collect();
-                return DispatchOutcome::TransientError(format!(
-                    "command saiu com {}: {}",
-                    output.status,
-                    tail.trim()
-                ));
-            }
-            Ok(Err(e)) => {
-                return DispatchOutcome::PermanentError(format!(
-                    "command não executável ({}): {e}",
-                    argv[0]
-                ));
-            }
-            Err(_) => {
-                return DispatchOutcome::TransientError("command excedeu 600s".to_string());
-            }
-        }
-    }
-
-    if has_endpoint {
-        let mut req = client.post(rule.endpoint.trim()).json(&serde_json::json!({
-            "event": "folder_quiet",
-            "pipeline_id": rule.id,
-            "user_id": job.user_id,
-            "folder": rule.normalized_folder(),
-            "source_path": job.source_path,
-            "debounce_secs": rule.debounce_secs,
-        }));
-        if let Some(tok) = rule.resolve_auth_token() {
-            req = req.bearer_auth(tok);
-        }
-        return send_and_classify_response(req).await;
-    }
-
-    DispatchOutcome::Success
 }
 
 async fn execute_ingest_ref(
