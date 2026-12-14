@@ -43,6 +43,44 @@ verificado no código do Fuxico (`src/App.php`, specs fuxico#64/#65):
 O dublê prova o lado do Mocambo e o contrato entre as peças. O que
 ele **não** prova está declarado em "Bloqueios" abaixo.
 
+### A rodada de borda real (opt-in local, 2026-12-14)
+
+Os fluxos que cruzam a borda (2 e 6) ganharam uma segunda rodada
+contra o **Fuxico PHP de verdade**: `fluxo2_share_borda_real_*` e
+`fluxo6_render_na_borda_real` no mesmo arquivo de testes. O harness
+sobe o Fuxico com `php -S` sobre o clone vizinho, sem alterar
+nenhuma linha dele — só as variáveis que o próprio Fuxico aceita:
+
+- `FUXICO_MOCAMBO_SECRET` = o mesmo token de validação do harness;
+- `FUXICO_MOCAMBO_STREAM_BASE_URL` = a URL do Mocambo de teste;
+- `FUXICO_PLANILHA_BIN` = o binário `joaju-planilhas` da release
+  (`v0.1.0-dev.3`, artefato `joaju-planilhas-linux-x86_64` baixado
+  do registro da Gambi — sem compilar do fonte);
+- `FUXICO_DATA_DIR` = diretório descartável dentro do `TempDir`.
+
+Os testes ficam `#[ignore]` e atrás das variáveis
+`FUXICO_E2E_PHP`, `FUXICO_E2E_DIR` e `FUXICO_E2E_PLANILHA_BIN`,
+para a CI comum seguir leve e hermética (o servidor da casa é
+fraco). Rodada reproduzível:
+
+```sh
+FUXICO_E2E_PHP=$HOME/.local/bin/php \
+FUXICO_E2E_DIR=$HOME/workspace/gambi/fuxico \
+FUXICO_E2E_PLANILHA_BIN=/caminho/joaju-planilhas \
+  cargo test --test ecossistema_e2e_test -- --ignored
+```
+
+Na rodada real, o fluxo 2 prova o prazo mais curto **nas duas
+direções** com registros diretos na borda (ttl e `expires_at`
+desencontrados de propósito): a página morre pelo prazo que vencer
+primeiro. E a revogação aceita 404 (o Fuxico real apaga o item ao
+revogar) ou 410 (propagado do stream) — o dublê devolvia sempre
+410; a proteção é a mesma, o código é que muda. O fluxo 6 usa uma
+fixture `.xlsx` de verdade (`tests/fixtures/e2e-planilha.xlsx`,
+células conhecidas: "Caneta e2e", 3 e 1655.35) e assere o fragmento
+renderizado na página — tabela `planilha-tabela`, texto e o número
+formatado em pt (`1655,35`) — além do download íntegro.
+
 ### Fluxo 3 (Mandu) no nível do protocolo da casca
 
 A casca do Mandu (mandu-core) não é dependência deste repo e o CI
@@ -78,21 +116,24 @@ classe `MocamboStorage`/`EditorShell` em si vive no repo do Mandu
    real por SHA-256); apagar em todos propaga com tombstone e a
    ressurreição é recusada (410).
 6. **Planilha compartilhada** (fuxico#67, ADR-005): share de um
-   `.xlsx`; a borda baixa os bytes íntegros pelo stream (download).
-   O **render** na borda fica bloqueado — ver abaixo.
+   `.xlsx`; a borda baixa os bytes íntegros pelo stream (download)
+   nas duas rodadas. O **render** na borda roda na rodada real
+   (abaixo), contra o Fuxico PHP e o binário da release.
 
 ## Bloqueios nomeados (não fingidos)
 
-- **Fluxo 6 — render da planilha**: o render real é do Fuxico
-  (`SpreadsheetRenderer` chama o binário `joaju-planilhas render`
-  sobre os bytes do stream). Sem runtime PHP nesta VM/CI, o Fuxico
-  real não sobe; o passo do render fica **declarado bloqueado** no
-  código (`fluxo6_render_na_borda_bloqueado_sem_php`, teste
-  `#[ignore]` com o motivo) e neste spec. O download íntegro pela
-  borda — a metade que o Mocambo sustenta — roda verde.
-- **Fluxo 2/6 — Fuxico real**: idem; o dublê cobre o contrato, não o
-  PHP. Rodar a suíte contra o Fuxico real exige um job de CI com
-  PHP + `joaju-planilhas`, fora deste repo.
+- **Fluxo 6 — render da planilha**: **resolvido em 2026-12-14** na
+  rodada de borda real (PHP persistente instalado nesta máquina):
+  `fluxo6_render_na_borda_real` sobe o Fuxico real, que chama o
+  `joaju-planilhas render` da release sobre os bytes do stream, e
+  assere o fragmento na página. Segue fora da CI comum (opt-in
+  local) para não pesar o servidor; na CI, o download íntegro pela
+  borda-dublê roda verde.
+- **Fluxo 2/6 — Fuxico real**: **resolvido em 2026-12-14** na mesma
+  rodada (`fluxo2_share_borda_real_*`): stream, prazo mais curto
+  nas duas direções, revogação e expiração provados contra o PHP.
+  Os fluxos 1, 3, 4 e 5 não cruzam a borda e são provados na rodada
+  hermética contra o Mocambo real.
 - **Fluxo 3 — classe do Mandu**: coberta no repo do Mandu; aqui é o
   protocolo da casca contra o Mocambo real.
 
@@ -105,6 +146,6 @@ classe `MocamboStorage`/`EditorShell` em si vive no repo do Mandu
       ticket/ADR de origem no código e neste spec.
 - [x] Nenhuma credencial real; token de teste gerado no ambiente
       descartável.
-- [ ] Bloqueios acima declarados no código, neste spec e no laudo
-      do ticket; o ticket só fecha com o render/borda reais
-      resolvidos ou com a Lumen aceitando o escopo entregue.
+- [x] Bloqueios acima declarados no código, neste spec e no laudo
+      do ticket; render/borda reais resolvidos na rodada opt-in de
+      2026-12-14 (ver "A rodada de borda real").

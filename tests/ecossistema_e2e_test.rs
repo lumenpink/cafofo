@@ -19,9 +19,19 @@
 //!   leitura com ETag e escrita condicional `If-Match`. A prova da
 //!   classe em si vive em `mandu-core/tests/mocambo_storage_test.rs`.
 //! - **Render de planilha (fluxo 6)**: o render é do Fuxico
-//!   (`SpreadsheetRenderer` + binário `joaju-planilhas`), bloqueado
-//!   sem PHP; o download íntegro pela borda roda verde e o passo do
-//!   render está declarado em `fluxo6_render_na_borda_bloqueado_sem_php`.
+//!   (`SpreadsheetRenderer` + binário `joaju-planilhas`). Contra o
+//!   dublê, só o download íntegro roda; o render de verdade está na
+//!   rodada de borda real abaixo.
+//!
+//! Rodada de borda real (opt-in, fora da CI comum): os testes
+//! `fluxo2_share_borda_real_*` e `fluxo6_render_na_borda_real`
+//! sobem o Fuxico PHP de verdade (`php -S` sobre o clone do Fuxico)
+//! apontado para o binário `joaju-planilhas` da release, via
+//! variáveis de ambiente nomeadas no spec do #86. Ficam
+//! `#[ignore]` para a CI seguir leve e hermética; rodam local com
+//! `cargo test --test ecossistema_e2e_test -- --ignored` e as
+//! variáveis `FUXICO_E2E_PHP`, `FUXICO_E2E_DIR` e
+//! `FUXICO_E2E_PLANILHA_BIN` presentes.
 //!
 //! Cada asserção nomeia `[fluxo N — passo]` para a falha apontar a
 //! peça e o passo, como pede o ticket.
@@ -973,15 +983,449 @@ async fn fluxo6_planilha_download_integro_pela_borda() {
     );
 }
 
-/// BLOQUEADO (declarado no ticket #86 e no spec): o render da
-/// planilha na borda é do Fuxico real — `SpreadsheetRenderer` (PHP)
-/// chama o binário `joaju-planilhas render` sobre os bytes do
-/// stream. Sem runtime PHP nesta VM/CI (decisão da casa), o Fuxico
-/// real não sobe e este passo não roda hermeticamente aqui. Falta:
-/// um job com PHP + `joaju-planilhas` que suba o Fuxico real contra
-/// este mesmo harness e assert o fragmento HTML renderizado.
+// ---------------------------------------------------------------------------
+// Borda real (opt-in local) — Fuxico PHP de verdade + joaju-planilhas
+//
+// Os testes desta seção ficam #[ignore] para a CI comum seguir leve
+// e hermética (sem PHP, sem clone vizinho). Rodam local, de forma
+// reproduzível, com as variáveis:
+//
+//   FUXICO_E2E_PHP          caminho do binário PHP (Fuxico pede >= 8.2)
+//   FUXICO_E2E_DIR          caminho do clone do Fuxico
+//   FUXICO_E2E_PLANILHA_BIN caminho do binário joaju-planilhas (release)
+//
+//   FUXICO_E2E_PHP=... FUXICO_E2E_DIR=... FUXICO_E2E_PLANILHA_BIN=... \
+//     cargo test --test ecossistema_e2e_test -- --ignored
+//
+// O harness sobe o Fuxico real com `php -S` e as variáveis que o
+// próprio Fuxico aceita (FUXICO_MOCAMBO_SECRET,
+// FUXICO_MOCAMBO_STREAM_BASE_URL, FUXICO_PLANILHA_BIN,
+// FUXICO_DATA_DIR) — nenhum código do Fuxico é alterado para testar.
+// ---------------------------------------------------------------------------
+
+struct RealEdge {
+    base: String,
+    edge_base: String,
+    client: reqwest::Client,
+    #[allow(dead_code)]
+    config: Config,
+    db: Database,
+    token: String,
+    child: std::process::Child,
+    _temp: TempDir,
+}
+
+impl Drop for RealEdge {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn real_edge_env() -> (String, String, String) {
+    let get = |name: &str| {
+        std::env::var(name).unwrap_or_else(|_| {
+            panic!(
+                "[borda real] variável {name} ausente: a rodada real exige \
+                 FUXICO_E2E_PHP, FUXICO_E2E_DIR e FUXICO_E2E_PLANILHA_BIN; \
+                 ver docs/specs/86-e2e-ecossistema.md"
+            )
+        })
+    };
+    (
+        get("FUXICO_E2E_PHP"),
+        get("FUXICO_E2E_DIR"),
+        get("FUXICO_E2E_PLANILHA_BIN"),
+    )
+}
+
+impl RealEdge {
+    async fn new() -> Self {
+        let (php, fuxico_dir, planilha_bin) = real_edge_env();
+        let temp = TempDir::new().unwrap();
+
+        // Listener do Mocambo primeiro: a URL dele é a base do
+        // stream que o Fuxico valida e busca (FUXICO_MOCAMBO_STREAM_BASE_URL).
+        let moca_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", moca_listener.local_addr().unwrap());
+
+        // Porta efêmera para o Fuxico (bind + drop; corrida aceitável
+        // em teste local opt-in).
+        let fux_port = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let p = l.local_addr().unwrap().port();
+            drop(l);
+            p
+        };
+        let edge_base = format!("http://127.0.0.1:{fux_port}");
+
+        let data_dir = temp.path().join("fuxico-data");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let log_path = temp.path().join("fuxico-server.log");
+        let log_file = std::fs::File::create(&log_path).unwrap();
+        let log_err = log_file.try_clone().unwrap();
+        let mut child = std::process::Command::new(&php)
+            .args([
+                "-S",
+                &format!("127.0.0.1:{fux_port}"),
+                "-t",
+                &fuxico_dir,
+                &format!("{fuxico_dir}/index.php"),
+            ])
+            .env("FUXICO_DATA_DIR", &data_dir)
+            .env("FUXICO_MOCAMBO_SECRET", VALIDATION_TOKEN)
+            .env("FUXICO_MOCAMBO_STREAM_BASE_URL", &base)
+            .env("FUXICO_PLANILHA_BIN", &planilha_bin)
+            .env("FUXICO_BASE_URL", &edge_base)
+            .env("PHP_CLI_SERVER_WORKERS", "4")
+            .stdout(std::process::Stdio::from(log_file))
+            .stderr(std::process::Stdio::from(log_err))
+            .spawn()
+            .unwrap_or_else(|e| panic!("[borda real] não consegui subir o PHP ({php}): {e}"));
+
+        // Prontidão: qualquer resposta HTTP serve; processo morto, não.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let mut ready = false;
+        for _ in 0..100 {
+            if let Some(status) = child.try_wait().unwrap() {
+                let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+                panic!("[borda real] Fuxico morreu ao subir (status {status}):\n{log}");
+            }
+            if client.get(format!("{edge_base}/")).send().await.is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        assert!(
+            ready,
+            "[borda real] Fuxico real não respondeu em {edge_base}"
+        );
+
+        let mut config = Config::new_for_test(temp.path());
+        config.fuxico_base_url = edge_base.clone();
+        config.fuxico_validation_token = VALIDATION_TOKEN.to_string();
+        config.mocambo_internal_url = base.clone();
+        let db = Database::init(&config.db_path).unwrap();
+        let created = db
+            .create_service_token(
+                "default",
+                "e2e-ecossistema-real",
+                ServiceTokenScope::Rw,
+                &[],
+                None,
+            )
+            .unwrap();
+        let app = create_app(config.clone(), db.clone()).await.unwrap();
+        tokio::spawn(async move {
+            axum::serve(moca_listener, app).await.unwrap();
+        });
+
+        RealEdge {
+            base,
+            edge_base,
+            client,
+            config,
+            db,
+            token: created.token,
+            child,
+            _temp: temp,
+        }
+    }
+
+    fn bearer(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        req.header("Authorization", format!("Bearer {}", self.token))
+    }
+
+    async fn dav_put(&self, path: &str, bytes: &[u8]) -> reqwest::StatusCode {
+        self.bearer(self.client.put(format!("{}/dav/{}", self.base, path)))
+            .body(bytes.to_vec())
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+
+    async fn create_share(&self, storage_path: &str, ttl: &str) -> Value {
+        let res = self
+            .client
+            .post(format!("{}/api/shares", self.base))
+            .json(&json!({"storage_path": storage_path, "ttl": ttl}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            reqwest::StatusCode::CREATED,
+            "[borda real — criação] Mocambo recusou criar share de {storage_path} \
+             contra o Fuxico real"
+        );
+        res.json().await.unwrap()
+    }
+
+    /// Registra um share direto na borda real (mesmo endpoint que o
+    /// Mocambo usa), com ttl e expires_at desencontrados de
+    /// propósito, para provar a regra do prazo mais curto no PHP.
+    async fn direct_edge_share(&self, mocambo_token: &str, ttl: &str, expires_at: i64) -> String {
+        let res = self
+            .client
+            .post(format!("{}/api/mocambo/share", self.edge_base))
+            .header("x-mocambo-validation-token", VALIDATION_TOKEN)
+            .json(&json!({
+                "mocambo_token": mocambo_token,
+                "mocambo_stream_url": format!(
+                    "{}/api/internal/stream/{}",
+                    self.base, mocambo_token
+                ),
+                "file_name": "e2e-relatorio-real.txt",
+                "mime_type": "text/plain",
+                "ttl": ttl,
+                "expires_at": expires_at,
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            reqwest::StatusCode::CREATED,
+            "[borda real — registro direto] Fuxico real recusou share direto"
+        );
+        let body: Value = res.json().await.unwrap();
+        body["slug"].as_str().unwrap().to_string()
+    }
+
+    async fn edge_get(&self, slug: &str) -> (reqwest::StatusCode, Vec<u8>) {
+        let res = self
+            .client
+            .get(format!("{}/{}", self.edge_base, slug))
+            .send()
+            .await
+            .unwrap();
+        (res.status(), res.bytes().await.unwrap().to_vec())
+    }
+
+    /// Espera a página da borda morrer (404 do item expirado/apagado
+    /// ou 410 de share revogado) e devolve o status final.
+    async fn espera_pagina_morrer(&self, slug: &str) -> reqwest::StatusCode {
+        for _ in 0..40 {
+            let (status, _) = self.edge_get(slug).await;
+            if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
+                return status;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        let (status, _) = self.edge_get(slug).await;
+        status
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fluxo 2 (borda real) — share via Fuxico PHP: stream, revogação e
+// prazo mais curto provados contra o PHP, não contra o dublê.
+// Origem: ADR-002; fuxico#64/#65; mocambo#86.
+// ---------------------------------------------------------------------------
+
 #[tokio::test]
-#[ignore = "bloqueado: render de planilha exige Fuxico real (PHP) + joaju-planilhas; ver docs/specs/86-e2e-ecossistema.md"]
-async fn fluxo6_render_na_borda_bloqueado_sem_php() {
-    panic!("bloqueado: sem PHP nesta VM/CI, o Fuxico real não sobe; render não exercitado");
+#[ignore = "opt-in: exige FUXICO_E2E_PHP, FUXICO_E2E_DIR e FUXICO_E2E_PLANILHA_BIN; ver docs/specs/86-e2e-ecossistema.md"]
+async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
+    let h = RealEdge::new().await;
+    let content = b"relatorio e2e compartilhado pelo Fuxico real";
+    assert!(
+        h.dav_put("Drive/e2e-relatorio-real.txt", content)
+            .await
+            .is_success(),
+        "[fluxo 2 real — preparo] upload do arquivo a compartilhar falhou"
+    );
+
+    // Passo 1: Mocambo cria o share chamando o Fuxico real.
+    let share = h.create_share("Drive/e2e-relatorio-real.txt", "24h").await;
+    let token = share["token"].as_str().unwrap().to_string();
+    let slug = share["fuxico_slug"].as_str().unwrap().to_string();
+    assert!(
+        token.starts_with("moca_tok_"),
+        "[fluxo 2 real — criação] token do Mocambo fora do formato esperado"
+    );
+
+    // Passo 2: stream pela borda real responde com os bytes do Mocambo.
+    let (status, bytes) = h.edge_get(&slug).await;
+    assert_eq!(
+        status,
+        reqwest::StatusCode::OK,
+        "[fluxo 2 real — stream] página do Fuxico real não respondeu 200"
+    );
+    assert_eq!(
+        bytes, content,
+        "[fluxo 2 real — stream] bytes da borda real divergem do arquivo no Mocambo"
+    );
+
+    // Passo 3: prazo mais curto, direção expires_at do Mocambo:
+    // registro direto na borda com ttl longo (30d) e expires_at
+    // curto (agora + 3s) — a página tem de morrer pelo expires_at.
+    let share2 = h.create_share("Drive/e2e-relatorio-real.txt", "24h").await;
+    let token2 = share2["token"].as_str().unwrap().to_string();
+    let slug_curto = h.direct_edge_share(&token2, "30d", now_unix() + 3).await;
+    let (status, _) = h.edge_get(&slug_curto).await;
+    assert_eq!(
+        status,
+        reqwest::StatusCode::OK,
+        "[fluxo 2 real — prazo mais curto] página de vida curta não nasceu viva"
+    );
+    let status = h.espera_pagina_morrer(&slug_curto).await;
+    assert_eq!(
+        status,
+        reqwest::StatusCode::NOT_FOUND,
+        "[fluxo 2 real — prazo mais curto] Fuxico real ignorou o expires_at curto \
+         do Mocambo (ttl da borda era 30d)"
+    );
+
+    // Passo 4: prazo mais curto, direção ttl da borda: expires_at
+    // longo (agora + 1h) e ttl curto (3s) — a página morre pelo ttl.
+    let share3 = h.create_share("Drive/e2e-relatorio-real.txt", "24h").await;
+    let token3 = share3["token"].as_str().unwrap().to_string();
+    let slug_ttl = h.direct_edge_share(&token3, "3s", now_unix() + 3600).await;
+    let (status, _) = h.edge_get(&slug_ttl).await;
+    assert_eq!(
+        status,
+        reqwest::StatusCode::OK,
+        "[fluxo 2 real — prazo mais curto] página de ttl curto não nasceu viva"
+    );
+    let status = h.espera_pagina_morrer(&slug_ttl).await;
+    assert_eq!(
+        status,
+        reqwest::StatusCode::NOT_FOUND,
+        "[fluxo 2 real — prazo mais curto] Fuxico real ignorou o ttl curto da \
+         borda (expires_at do Mocambo era +1h)"
+    );
+
+    // Passo 5: revogar no Mocambo derruba o stream (410) e a página
+    // da borda real para de servir o conteúdo (404 do item apagado
+    // pela revogação, ou 410 propagado do stream — os dois são a
+    // proteção funcionando; o dublê devolvia sempre 410).
+    let res = h
+        .client
+        .delete(format!("{}/api/shares/{}", h.base, token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        res.status(),
+        reqwest::StatusCode::OK,
+        "[fluxo 2 real — revogação] DELETE /api/shares falhou"
+    );
+    let res = h
+        .client
+        .get(format!("{}/api/internal/stream/{}", h.base, token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        res.status(),
+        reqwest::StatusCode::GONE,
+        "[fluxo 2 real — revogação] stream interno não respondeu 410 após revogar"
+    );
+    let status = h.espera_pagina_morrer(&slug).await;
+    assert!(
+        status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE,
+        "[fluxo 2 real — revogação] borda real continuou servindo após revogação \
+         no Mocambo (status {status})"
+    );
+
+    // Passo 6: share expirado no Mocambo responde 410 no stream.
+    h.db.create_share(&ShareRecord {
+        id: "share_e2e_real_expirado".to_string(),
+        token: "moca_tok_e2e_real_expirado".to_string(),
+        user_id: "default".to_string(),
+        storage_path: "users/default/Drive/e2e-relatorio-real.txt".to_string(),
+        fuxico_slug: "e2e-real-expirado".to_string(),
+        fuxico_url: "https://borda.e2e/e2e-real-expirado".to_string(),
+        created_at: now_unix() - 7200,
+        expires_at: Some(now_unix() - 3600),
+        status: "active".to_string(),
+    })
+    .unwrap();
+    let res = h
+        .client
+        .get(format!(
+            "{}/api/internal/stream/moca_tok_e2e_real_expirado",
+            h.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        res.status(),
+        reqwest::StatusCode::GONE,
+        "[fluxo 2 real — expiração] stream de share expirado não respondeu 410"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Fluxo 6 (borda real) — planilha compartilhada: render do Fuxico
+// PHP via binário joaju-planilhas + download íntegro dos bytes.
+// Origem: ADR-005; fuxico#67; mocambo#86. A fixture é um .xlsx
+// mínimo de verdade (gerado uma vez, células conhecidas: "Item",
+// "Qtd", "Caneta e2e", 3 e 1655.35 — que o render formata "1655,35").
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "opt-in: exige FUXICO_E2E_PHP, FUXICO_E2E_DIR e FUXICO_E2E_PLANILHA_BIN; ver docs/specs/86-e2e-ecossistema.md"]
+async fn fluxo6_render_na_borda_real() {
+    let h = RealEdge::new().await;
+    let xlsx: &[u8] = include_bytes!("fixtures/e2e-planilha.xlsx");
+    assert!(
+        h.dav_put("Drive/e2e-planilha.xlsx", xlsx)
+            .await
+            .is_success(),
+        "[fluxo 6 real — preparo] upload da planilha falhou"
+    );
+    let share = h.create_share("Drive/e2e-planilha.xlsx", "24h").await;
+    let slug = share["fuxico_slug"].as_str().unwrap().to_string();
+
+    // Passo 1: página da planilha no Fuxico real, com Accept de
+    // navegador, traz o fragmento renderizado pelo joaju-planilhas.
+    let res = h
+        .client
+        .get(format!("{}/{}", h.edge_base, slug))
+        .header("Accept", "text/html")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        res.status(),
+        reqwest::StatusCode::OK,
+        "[fluxo 6 real — render] página da planilha não respondeu 200"
+    );
+    let page = res.text().await.unwrap();
+    assert!(
+        page.contains("planilha-tabela"),
+        "[fluxo 6 real — render] fragmento do joaju-planilhas não está na página \
+         (degradou para pré-download?)"
+    );
+    assert!(
+        page.contains("Caneta e2e"),
+        "[fluxo 6 real — render] célula de texto da fixture não apareceu no render"
+    );
+    assert!(
+        page.contains("1655,35"),
+        "[fluxo 6 real — render] número da fixture não apareceu formatado em pt \
+         (1655,35) no render"
+    );
+
+    // Passo 2: download pela borda real devolve os bytes íntegros.
+    let res = h
+        .client
+        .get(format!("{}/{}?download=1", h.edge_base, slug))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        res.status(),
+        reqwest::StatusCode::OK,
+        "[fluxo 6 real — download] borda real não respondeu 200 no download"
+    );
+    assert_eq!(
+        res.bytes().await.unwrap().as_ref(),
+        xlsx,
+        "[fluxo 6 real — download] bytes baixados divergem do .xlsx no Mocambo"
+    );
 }
