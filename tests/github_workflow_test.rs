@@ -10,8 +10,7 @@
 use std::fs;
 
 fn canonico() -> String {
-    fs::read_to_string(".forgejo/workflows/ci.yml")
-        .expect(".forgejo/workflows/ci.yml deve existir")
+    fs::read_to_string(".forgejo/workflows/ci.yml").expect(".forgejo/workflows/ci.yml deve existir")
 }
 
 fn espelho() -> String {
