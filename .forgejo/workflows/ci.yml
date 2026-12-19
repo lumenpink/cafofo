@@ -77,20 +77,18 @@ jobs:
         id: meta
         run: |
           RAW_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
-          COMMIT_HASH=$(git rev-parse --short HEAD)
-          DATE_TAG=$(date -u +%Y%m%d)
 
+          # gost#87 (#93): a versão de publicação é o VERSION do commit,
+          # sem sufixo derivado — versão é identidade, não rótulo. O ref
+          # só classifica o canal (stable × nightly).
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            TAG_VER="${GITHUB_REF#refs/tags/v}"
             echo "is_stable=true" >> $GITHUB_OUTPUT
-            echo "version=${TAG_VER}" >> $GITHUB_OUTPUT
             echo "channel=stable" >> $GITHUB_OUTPUT
           else
-            NIGHTLY_VER="${RAW_VER}-dev.${DATE_TAG}.${COMMIT_HASH}"
             echo "is_stable=false" >> $GITHUB_OUTPUT
-            echo "version=${NIGHTLY_VER}" >> $GITHUB_OUTPUT
             echo "channel=nightly" >> $GITHUB_OUTPUT
           fi
+          echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
           echo "date=$(date -u +%Y-%m-%d)" >> $GITHUB_OUTPUT
 
       - name: "Compile Mocambo Multiarch CLI Binaries"
@@ -217,16 +215,10 @@ jobs:
         id: meta
         run: |
           RAW_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
-          COMMIT_HASH=$(git rev-parse --short HEAD)
-          DATE_TAG=$(date -u +%Y%m%d)
 
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            TAG_VER="${GITHUB_REF#refs/tags/v}"
-            echo "version=${TAG_VER}" >> $GITHUB_OUTPUT
-          else
-            NIGHTLY_VER="${RAW_VER}-dev.${DATE_TAG}.${COMMIT_HASH}"
-            echo "version=${NIGHTLY_VER}" >> $GITHUB_OUTPUT
-          fi
+          # gost#87 (#93): idem ao deploy-banca — version = VERSION do
+          # commit, sem sufixo -dev.<data>.<sha>.
+          echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
 
       - name: "Pull Docker Flutter CI Image"
         run: |
@@ -252,6 +244,15 @@ jobs:
             exit 1
           fi
           echo "✓ Validação de tamanho aprovada (>= 10MB)."
+
+      # gost#87 (#93): fail-fast — o manifesto do APK gerado deve carregar
+      # exatamente o VERSION do commit (versionName) e o contador dev dele
+      # (versionCode). O script usa a imagem hermética gost-ci-flutter via
+      # docker quando não há aapt no host do runner.
+      - name: "Verify APK Canonical Version (gost#87)"
+        run: |
+          chmod +x scripts/verify-apk-version.sh
+          ./scripts/verify-apk-version.sh site/mocambo.apk
 
       - name: "Publish Signed APK to Forgejo Generic Packages"
         env:
