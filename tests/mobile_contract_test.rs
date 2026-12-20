@@ -426,3 +426,29 @@ fn test_mobile_onboarding_and_sync_status_contract() {
         "main.dart deve rastrear estado de sincronizacao com _isSyncing"
     );
 }
+
+#[test]
+fn test_android_release_signing_fallback_contract() {
+    // Ticket #103: a keystore da fábrica nunca sai de casa. O build de
+    // release usa a signingConfig `release` só quando ela está completa
+    // (keystore presente — build em casa); sem ela (CI do GitHub), cai
+    // pra signingConfig `debug` embutida do AGP, de assinatura
+    // descartável — quem assina de release é o Kombinat na delivery
+    // (kombinat#75).
+    let gradle_path = Path::new("mobile/android/app/build.gradle.kts");
+    assert!(gradle_path.exists(), "build.gradle.kts deve existir");
+
+    let gradle_content = fs::read_to_string(gradle_path).unwrap();
+    assert!(
+        gradle_content.contains("in_twolp_release.keystore"),
+        "a signingConfig da fábrica continua montada a partir de ~/.android (build em casa)"
+    );
+    assert!(
+        gradle_content.contains("storeFile != null"),
+        "o buildType release deve conferir se a signingConfig da fábrica está completa antes de usá-la"
+    );
+    assert!(
+        gradle_content.contains("signingConfigs.getByName(\"debug\")"),
+        "sem a keystore da fábrica, o release deve cair pra signingConfig debug embutida do AGP (assinatura descartável)"
+    );
+}

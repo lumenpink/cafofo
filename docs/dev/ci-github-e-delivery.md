@@ -45,6 +45,8 @@ Jobs:
   (imagem hermética `ghcr.io/lumenpink/gost-ci-flutter:latest`),
   validação de tamanho mínimo e o **gate de versão canônica**
   (`scripts/verify-apk-version.sh`, gost#87) antes de subir o artefato.
+  O APK sai com **assinatura descartável de debug** — a assinatura de
+  release não acontece na CI (ver "Assinatura do APK").
 - `build-container` — só o `docker build` da imagem do serviço (prova
   de que o Dockerfile constrói). **Sem push**: o destino da imagem pra
   CD é parte da pendência de contrato de entrega, abaixo.
@@ -65,13 +67,40 @@ o verde do GitHub no head exato da branch antes do merge na forja);
   classifica o canal (tag `v*` = stable; resto = nightly).
 - Artefatos do Actions, nomeados pela versão canônica:
   - `mocambo-multiarch-<versão>` — o conteúdo de `dist/packages/`;
-  - `mocambo-apk-<versão>` — o `site/mocambo.apk` assinado e verificado;
+  - `mocambo-apk-<versão>` — o `site/mocambo.apk` com a versão canônica
+    verificada (gate do gost#87) e assinatura descartável de debug;
+    a assinatura de release é aplicada na delivery (ver abaixo);
   - `mocambo-site-<versão>` — o conteúdo de `site/` (bundle do site,
     insumo da entrega pro Cloudflare Pages).
 - O gate do gost#87 continua valendo no `build-apk`: o manifesto do APK
   gerado tem que carregar exatamente o `VERSION` do commit
   (versionName) e o contador dev dele (versionCode), ou o job falha
   antes de qualquer artefato existir.
+
+## Assinatura do APK
+
+Decisão de 2026-12-20 (ticket #103): **a keystore da fábrica
+(`in_twolp_release.keystore`) nunca sai de casa** — nada de segredo de
+assinatura nos Actions secrets do espelho. Quem assina de release é a
+delivery, não a CI.
+
+- **No GitHub**, sem a keystore presente, o `buildType release` de
+  `mobile/android/app/build.gradle.kts` cai pra signingConfig `debug`
+  embutida do AGP: o APK sai com chave descartável (DN
+  `CN=Android Debug`), suficiente pro gate de versão canônica e pro
+  transporte como artefato do Actions. A signingConfig `release` da
+  fábrica só é usada quando está completa (`storeFile` presente).
+- **Na delivery**, o Kombinat assina com a keystore que já mora no
+  servidor (`/etc/gossnab/keys/in_twolp_release.keystore`), com gates
+  de assinante e de versão canônica antes de qualquer publicação na
+  Pratilera — o desenho completo é o ticket kombinat#75: APK sem
+  assinatura ou com a descartável é zipalinhado e assinado; APK já com
+  a assinatura da fábrica passa intocado; APK com qualquer outro
+  assinante é recusado.
+- **Em casa** (build local com a keystore presente), nada muda: o
+  Gradle usa a signingConfig `release` da fábrica, o
+  `scripts/sign-release.sh` reafirma a assinatura no
+  `scripts/package-apk.sh` e o gate `CN=in.twolp` confere o resultado.
 
 ## Armadilhas travadas
 
@@ -129,6 +158,10 @@ afirmar o contrário está lendo verde no meio da cadeia.
 - `tests/distribution_contract_test.rs` e
   `tests/canonical_apk_version_test.rs` — os trechos de workflow
   apontam pra `.github/workflows/ci.yml`.
+- `tests/mobile_contract_test.rs` — o fallback de assinatura do
+  `build.gradle.kts`: a signingConfig `release` da fábrica só vale
+  completa; sem ela, o build cai pra `debug` embutida do AGP e nenhum
+  passo do workflow depende de keystore ou segredo de assinatura.
 - `tests/test-ci-sem-token-download.sh` — contrato do ticket #83
   auditando `.github/workflows`.
 - Aposentados com o workflow da forja: `tests/test-ci-permissions.sh`
