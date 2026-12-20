@@ -20,7 +20,7 @@ jobs:
     name: "Checks, Tests & Quality Gates"
     runs-on: ubuntu-latest
     container:
-      image: gambi.2lp.in/lumen/gost-ci-cross:latest
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
     steps:
       - name: "Checkout repository"
         uses: https://github.com/actions/checkout@v4
@@ -56,7 +56,7 @@ jobs:
     needs: [test, deploy-apk]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     container:
-      image: gambi.2lp.in/lumen/gost-ci-cross:latest
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
     env:
       GIT_2LP_TOKEN: ${{ secrets.GIT_2LP_TOKEN }}
     steps:
@@ -223,7 +223,7 @@ jobs:
       - name: "Pull Docker Flutter CI Image"
         run: |
           echo "★ Puxando imagem hermética gost-ci-flutter para compilação..."
-          docker pull gambi.2lp.in/lumen/gost-ci-flutter:latest || true
+          docker pull ghcr.io/lumenpink/gost-ci-flutter:latest || true
 
       - name: "Compile and Sign Android APK"
         run: |

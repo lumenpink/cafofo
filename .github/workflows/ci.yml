@@ -1,0 +1,72 @@
+# Espelho de checks pro GitHub Actions.
+# Contrato: docs/dev/ci-e-espelho-github.md
+# Canonico (Gambi): .forgejo/workflows/ci.yml — este arquivo espelha
+# SOMENTE os passos de verificacao do job `test` de la, na mesma imagem
+# hermetica publicada no GHCR. Os jobs de publicacao e CD do canonico
+# (com credenciais internas da fabrica) nao rodam aqui: publicacao
+# continua exclusiva de casa.
+name: CI (checks)
+
+on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: "Checks, Tests & Quality Gates"
+    # Guarda: se a Forgejo ler este arquivo pelo fallback, o job e pulado.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Passo so do espelho (contrato, ticket #92): em job de conteiner o
+      # safe.directory que o checkout registra vale so pra HOME temporaria
+      # dele; sem registrar de novo, o git do conteiner recusa o workspace
+      # por dubious ownership.
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: "Configure Gambi Cargo Registry"
+        run: |
+          # Grava nos dois lugares (armadilha do quati#26): em job de
+          # contêiner o GitHub força HOME=/github/home, mas a imagem
+          # gost-ci fixa CARGO_HOME=/root/.cargo — gravar só no $HOME
+          # faz o cargo não enxergar o índice do registro gambi.
+          mkdir -p "$HOME/.cargo" "${CARGO_HOME:-$HOME/.cargo}"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+          # Sem credentials.toml — o registro da Gambi é
+          # auth-required: false para download; token é só publish/push,
+          # que este workflow não faz.
+
+      - name: "Format Check"
+        run: cargo fmt --check
+
+      - name: "Clippy Check (Zero Warnings)"
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: "Run Unit & Integration Tests"
+        run: cargo test --all-targets
+
+      - name: "CCCP Quality Audit"
+        run: |
+          if command -v cccp >/dev/null 2>&1; then
+            cccp check --strict || true
+          fi
