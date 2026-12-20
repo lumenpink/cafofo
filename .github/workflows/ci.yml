@@ -1,18 +1,18 @@
-# Espelho de checks pro GitHub Actions.
-# Contrato: docs/dev/ci-e-espelho-github.md
-# Canonico (Gambi): .forgejo/workflows/ci.yml — este arquivo espelha
-# SOMENTE os passos de verificacao do job `test` de la, na mesma imagem
-# hermetica publicada no GHCR. Os jobs de publicacao e CD do canonico
-# (com credenciais internas da fabrica) nao rodam aqui: publicacao
-# continua exclusiva de casa.
-name: CI (checks)
+# Workflow unico de CI do mocambo — tudo roda no GitHub (checks E
+# builds); em casa e so delivery (Kombinat, sob despacho do Gossnab).
+# Contrato: docs/dev/ci-github-e-delivery.md (ticket #99).
+# O workflow da forja (.forgejo/workflows) foi removido: nenhum job
+# roda na Gambi. Este workflow NAO publica nada e nao usa segredo de
+# casa — os builds sobem como artefatos do Actions, nomeados pela
+# VERSION canonica do commit (gost#87).
+name: CI
 
 on:
   push:
+    branches:
+      - '**'
     tags:
       - 'v*'
-    branches:
-      - main
   pull_request:
     branches:
       - main
@@ -36,25 +36,24 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Passo so do espelho (contrato, ticket #92): em job de conteiner o
-      # safe.directory que o checkout registra vale so pra HOME temporaria
-      # dele; sem registrar de novo, o git do conteiner recusa o workspace
-      # por dubious ownership.
+      # Em job de conteiner o safe.directory que o checkout registra
+      # vale so pra HOME temporaria dele; sem registrar de novo, o git
+      # do conteiner recusa o workspace por dubious ownership.
       - name: "Registrar workspace como safe.directory"
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: "Configure Gambi Cargo Registry"
         run: |
           # Grava nos dois lugares (armadilha do quati#26): em job de
-          # contêiner o GitHub força HOME=/github/home, mas a imagem
-          # gost-ci fixa CARGO_HOME=/root/.cargo — gravar só no $HOME
-          # faz o cargo não enxergar o índice do registro gambi.
+          # conteiner o GitHub forca HOME=/github/home, mas a imagem
+          # gost-ci fixa CARGO_HOME=/root/.cargo — gravar so no $HOME
+          # faz o cargo nao enxergar o indice do registro gambi.
           mkdir -p "$HOME/.cargo" "${CARGO_HOME:-$HOME/.cargo}"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
-          # Sem credentials.toml — o registro da Gambi é
-          # auth-required: false para download; token é só publish/push,
-          # que este workflow não faz.
+          # Sem arquivo de credencial do registro — o registro da Gambi
+          # e auth-required: false para download; token e so publish,
+          # que este workflow nao faz.
 
       - name: "Format Check"
         run: cargo fmt --check
@@ -70,3 +69,203 @@ jobs:
           if command -v cccp >/dev/null 2>&1; then
             cccp check --strict || true
           fi
+
+  build-multiarch:
+    name: "Build Multiarch Binaries"
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [test]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: "Configure Gambi Cargo Registry"
+        run: |
+          mkdir -p "$HOME/.cargo" "${CARGO_HOME:-$HOME/.cargo}"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
+      - name: "Determine Version & Release Metadata"
+        id: meta
+        run: |
+          RAW_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+
+          # gost#87: a versao dos artefatos e o VERSION do commit, sem
+          # sufixo derivado — versao e identidade, nao rotulo. O ref so
+          # classifica o canal (stable x nightly).
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "channel=stable" >> $GITHUB_OUTPUT
+          else
+            echo "channel=nightly" >> $GITHUB_OUTPUT
+          fi
+          echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
+
+      - name: "Compile Mocambo Multiarch CLI Binaries"
+        run: |
+          export RUSTFLAGS="-C target-feature=+crt-static"
+          echo "★ [1/3] Compilando x86_64-unknown-linux-musl (Linux AMD64)..."
+          cargo zigbuild --release --target x86_64-unknown-linux-musl -p mocambo || \
+            cargo build --release --target x86_64-unknown-linux-musl -p mocambo
+
+          echo "★ [2/3] Compilando aarch64-unknown-linux-musl (Linux ARM64)..."
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p mocambo || \
+            cargo build --release --target aarch64-unknown-linux-musl -p mocambo
+
+          echo "★ [3/3] Compilando x86_64-pc-windows-gnu (Windows AMD64)..."
+          cargo zigbuild --release --target x86_64-pc-windows-gnu -p mocambo || \
+            cargo build --release --target x86_64-pc-windows-gnu -p mocambo
+
+      - name: "Package Artifacts & Generate Checksums"
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          mkdir -p dist/packages
+
+          if [ -d target/x86_64-unknown-linux-musl/release ]; then
+            tar -czf "dist/packages/mocambo-${VERSION}-linux-amd64.tar.gz" \
+              -C target/x86_64-unknown-linux-musl/release mocambo \
+              -C "$PWD" README.md LICENSE 2>/dev/null || \
+            tar -czf "dist/packages/mocambo-${VERSION}-linux-amd64.tar.gz" \
+              -C target/x86_64-unknown-linux-musl/release mocambo
+          fi
+
+          if [ -d target/aarch64-unknown-linux-musl/release ]; then
+            tar -czf "dist/packages/mocambo-${VERSION}-linux-arm64.tar.gz" \
+              -C target/aarch64-unknown-linux-musl/release mocambo \
+              -C "$PWD" README.md LICENSE 2>/dev/null || \
+            tar -czf "dist/packages/mocambo-${VERSION}-linux-arm64.tar.gz" \
+              -C target/aarch64-unknown-linux-musl/release mocambo
+          fi
+
+          if [ -d target/x86_64-pc-windows-gnu/release ]; then
+            cd target/x86_64-pc-windows-gnu/release
+            zip -j "$GITHUB_WORKSPACE/dist/packages/mocambo-${VERSION}-windows-amd64.zip" \
+              mocambo.exe "$GITHUB_WORKSPACE/README.md" "$GITHUB_WORKSPACE/LICENSE" 2>/dev/null || \
+            zip -j "$GITHUB_WORKSPACE/dist/packages/mocambo-${VERSION}-windows-amd64.zip" mocambo.exe
+            cd "$GITHUB_WORKSPACE"
+          fi
+
+          # Binarios puros + manifesto de canal da Banca v1 gerado pelo
+          # proprio binario (o updater le o binario puro do canal; o
+          # manifesto viaja no pacote como insumo da entrega).
+          if [ -f target/x86_64-unknown-linux-musl/release/mocambo ]; then
+            cp target/x86_64-unknown-linux-musl/release/mocambo \
+              "dist/packages/mocambo-${VERSION}-linux-amd64"
+          fi
+          if [ -f target/aarch64-unknown-linux-musl/release/mocambo ]; then
+            cp target/aarch64-unknown-linux-musl/release/mocambo \
+              "dist/packages/mocambo-${VERSION}-linux-arm64"
+          fi
+          if [ -f target/x86_64-pc-windows-gnu/release/mocambo.exe ]; then
+            cp target/x86_64-pc-windows-gnu/release/mocambo.exe \
+              "dist/packages/mocambo-${VERSION}-windows-amd64"
+          fi
+          if [ -x "dist/packages/mocambo-${VERSION}-linux-amd64" ]; then
+            "dist/packages/mocambo-${VERSION}-linux-amd64" generate-manifest \
+              --channel "${{ steps.meta.outputs.channel }}" \
+              --version "$VERSION" \
+              --dir dist/packages \
+              --base-url https://banca.2lp.in/downloads/mocambo
+          fi
+
+          cd dist/packages
+          sha256sum * > SHA256SUMS
+          cd "$GITHUB_WORKSPACE"
+
+      - name: "Upload Multiarch Artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: mocambo-multiarch-${{ steps.meta.outputs.version }}
+          path: dist/packages/
+          if-no-files-found: error
+
+      - name: "Upload Site Artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: mocambo-site-${{ steps.meta.outputs.version }}
+          path: site/
+          if-no-files-found: error
+
+  build-apk:
+    name: "Build Android APK"
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Determine Version & Release Metadata"
+        id: meta
+        run: |
+          RAW_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+
+          # gost#87: idem ao build multiarch — version = VERSION do
+          # commit, sem sufixo derivado.
+          echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
+
+      - name: "Pull Docker Flutter CI Image"
+        run: |
+          echo "★ Puxando imagem hermetica gost-ci-flutter para compilacao..."
+          docker pull ghcr.io/lumenpink/gost-ci-flutter:latest || true
+
+      - name: "Compile and Sign Android APK"
+        run: |
+          chmod +x scripts/package-apk.sh
+          ./scripts/package-apk.sh
+
+      - name: "Validate APK Size (Minimum 10MB)"
+        run: |
+          APK_FILE="site/mocambo.apk"
+          if [ ! -f "$APK_FILE" ]; then
+            echo "❌ ERRO CRÍTICO: APK não foi gerado em $APK_FILE"
+            exit 1
+          fi
+          APK_SIZE=$(stat -c%s "$APK_FILE" 2>/dev/null || stat -f%z "$APK_FILE" 2>/dev/null || echo 0)
+          echo "★ Tamanho do APK gerado: $APK_SIZE bytes"
+          if [ "$APK_SIZE" -lt 10485760 ]; then
+            echo "❌ ERRO CRÍTICO: Tamanho anômalo do APK ($APK_SIZE bytes < 10MB - pacote de contingência não permitido)."
+            exit 1
+          fi
+          echo "✓ Validação de tamanho aprovada (>= 10MB)."
+
+      # gost#87: fail-fast — o manifesto do APK gerado deve carregar
+      # exatamente o VERSION do commit (versionName) e o contador dev
+      # dele (versionCode). Roda ANTES de o artefato subir.
+      - name: "Verify APK Canonical Version (gost#87)"
+        run: |
+          chmod +x scripts/verify-apk-version.sh
+          ./scripts/verify-apk-version.sh site/mocambo.apk
+
+      - name: "Upload APK Artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: mocambo-apk-${{ steps.meta.outputs.version }}
+          path: site/mocambo.apk
+          if-no-files-found: error
+
+  build-container:
+    name: "Build Container Image"
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name == 'push'
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # So o build: o destino da imagem (registro de onde a delivery
+      # busca) e a pendencia de contrato de entrega registrada em
+      # docs/dev/ci-github-e-delivery.md. Nenhum push improvisado.
+      - name: "Build local Docker Image"
+        run: |
+          docker build -t mocambo:ci -f ./Dockerfile .
