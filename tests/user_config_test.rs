@@ -89,8 +89,10 @@ fn test_config_invalida_erro_sem_sobrescrever() {
 
 #[test]
 fn test_precedencia_de_canal() {
-    let mut cfg = UserConfig::default();
-    cfg.channel = Channel::Nightly;
+    let cfg = UserConfig {
+        channel: Channel::Nightly,
+        ..UserConfig::default()
+    };
     // flag > env > config > stable
     assert_eq!(
         effective_channel(Some(Channel::Stable), Some("nightly"), &cfg),
