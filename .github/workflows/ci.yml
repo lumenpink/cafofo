@@ -4,7 +4,9 @@
 # O workflow da forja (.forgejo/workflows) foi removido: nenhum job
 # roda na Gambi. Este workflow NAO publica nada e nao usa segredo de
 # casa — os builds sobem como artefatos do Actions, nomeados pela
-# VERSION canonica do commit (gost#87).
+# VERSION canonica do commit (gost#87). O APK sobe com assinatura
+# descartavel de debug; a de release e aplicada pelo Kombinat na
+# delivery (mocambo#103, kombinat#75).
 name: CI
 
 on:
@@ -217,7 +219,11 @@ jobs:
           echo "★ Puxando imagem hermetica gost-ci-flutter para compilacao..."
           docker pull ghcr.io/lumenpink/gost-ci-flutter:latest || true
 
-      - name: "Compile and Sign Android APK"
+      # Sem assinatura de release: sem a chave da fábrica (que
+      # nunca sai de casa), o Gradle assina com a config debug
+      # descartável do AGP. Quem assina de release é o Kombinat, na
+      # delivery pra Pratilera (mocambo#103, kombinat#75).
+      - name: "Compile Android APK (assinatura de release na delivery)"
         run: |
           chmod +x scripts/package-apk.sh
           ./scripts/package-apk.sh

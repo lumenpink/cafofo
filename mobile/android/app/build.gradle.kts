@@ -52,7 +52,17 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Assinatura de release só com a signingConfig da fábrica
+            // completa (keystore presente — build em casa). Sem ela
+            // (CI do GitHub), o APK sai com a assinatura descartável
+            // `debug` embutida do AGP: quem assina de release é o
+            // Kombinat na delivery (mocambo#103, kombinat#75). A
+            // keystore da fábrica nunca sai de casa.
+            signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
