@@ -179,7 +179,7 @@ else
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="in.twolp.mocambo"
-    android:versionCode="1"
+    android:versionCode="$BUILD_NUMBER"
     android:versionName="$APP_VERSION">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -282,6 +282,14 @@ if [[ -f "$KEYSTORE_PATH" ]]; then
         echo "$CERT_OUTPUT"
         exit 1
     fi
+fi
+
+# 2.2 Gate de versão canônica (gost#87, #93): manifesto do APK x VERSION.
+# Só build real é conferido; o stub de contingência segue barrado na CI
+# pelo gate de tamanho e nunca é publicado.
+if [[ "$IS_REAL_BUILD" == "true" ]]; then
+    echo "-> Conferindo carimbo de versão canônica do APK (gost#87)..."
+    "$SCRIPT_DIR/verify-apk-version.sh" "$FINAL_APK"
 fi
 
 # 3. Sincronização com a Pratilera (se solicitado)
