@@ -70,10 +70,10 @@ fn test_packaging_script_and_workflow() {
     let script_path = Path::new("scripts/package-apk.sh");
     assert!(script_path.exists(), "scripts/package-apk.sh deve existir");
 
-    let workflow_path = Path::new(".forgejo/workflows/ci.yml");
+    let workflow_path = Path::new(".github/workflows/ci.yml");
     assert!(
         workflow_path.exists(),
-        ".forgejo/workflows/ci.yml deve existir para governança CI/CD"
+        ".github/workflows/ci.yml deve existir para governança CI/CD"
     );
 
     let workflow_content = std::fs::read_to_string(workflow_path).expect("Falha ao ler workflow");
@@ -194,6 +194,11 @@ fn test_package_apk_validates_sovereign_signature() {
 
 #[test]
 fn test_banca_dispatch_contract() {
+    // O script notify-banca.sh permanece como ferramenta da Banca e
+    // mantém a chamada de dispatch autenticada (contrato do #85 no
+    // nível do script). O que o ticket #99 aposentou é a FIAÇÃO na CI:
+    // pelo desenho do gossnab#111 a CI não publica nem despacha pra
+    // Banca — quem despacha a entrega é o Gossnab, pro Kombinat.
     let script_path = Path::new("scripts/package-apk.sh");
     assert!(script_path.exists());
     let script_content = std::fs::read_to_string(script_path).expect("Falha ao ler package-apk.sh");
@@ -209,54 +214,68 @@ fn test_banca_dispatch_contract() {
         "package-apk.sh deve consumir GIT_2LP_TOKEN para autenticar o dispatch"
     );
 
-    let workflow_path = Path::new(".forgejo/workflows/ci.yml");
+    let workflow_path = Path::new(".github/workflows/ci.yml");
     assert!(workflow_path.exists());
     let workflow_content = std::fs::read_to_string(workflow_path).expect("Falha ao ler ci.yml");
     assert!(
-        workflow_content.contains("GIT_2LP_TOKEN"),
-        ".forgejo/workflows/ci.yml deve propagar secrets.GIT_2LP_TOKEN"
+        !workflow_content.contains("GIT_2LP_TOKEN"),
+        ".github/workflows/ci.yml não propaga token da forja: a CI não publica (gossnab#111)"
+    );
+    assert!(
+        !workflow_content.contains("notify-banca"),
+        ".github/workflows/ci.yml não despacha pra Banca: a entrega é do Kombinat (gossnab#111)"
     );
 }
 
 #[test]
 fn test_ci_deploy_apk_job_contract() {
-    let workflow_path = Path::new(".forgejo/workflows/ci.yml");
+    let workflow_path = Path::new(".github/workflows/ci.yml");
     assert!(workflow_path.exists());
     let workflow = std::fs::read_to_string(workflow_path).expect("Falha ao ler ci.yml");
 
-    // Requisito 1: Job dedicado deploy-apk executando no runner host para preservar Node.js
+    // Requisito 1: Job dedicado build-apk executando no runner host para preservar Node.js
     assert!(
-        workflow.contains("deploy-apk:"),
-        ".forgejo/workflows/ci.yml deve declarar o job dedicado 'deploy-apk'"
+        workflow.contains("build-apk:"),
+        ".github/workflows/ci.yml deve declarar o job dedicado 'build-apk'"
     );
     let deploy_apk_block = workflow
-        .split("deploy-apk:")
+        .split("build-apk:")
         .nth(1)
-        .expect("deploy-apk ausente")
-        .split("build-and-deploy-docker:")
+        .expect("build-apk ausente")
+        .split("build-container:")
         .next()
-        .expect("build-and-deploy-docker ausente");
+        .expect("build-container ausente");
     assert!(
         !deploy_apk_block.contains("container:"),
-        "O job deploy-apk não deve declarar container no job level para não quebrar Node.js no runner act"
+        "O job build-apk não deve declarar container no job level para não quebrar Node.js no runner act"
     );
     assert!(
         deploy_apk_block.contains("docker pull ghcr.io/lumenpink/gost-ci-flutter:latest"),
-        "deploy-apk deve realizar pull explícito da imagem gost-ci-flutter para execução via Docker host"
+        "build-apk deve realizar pull explícito da imagem gost-ci-flutter para execução via Docker host"
     );
 
-    // Requisito 2: Upload via Forgejo Generic Packages (orquestrado pelo Kombinat) com validação de integridade
+    // Requisito 2: o APK vira artefato do Actions nomeado pela versão
+    // canônica (a entrega pra Pratilera é do Kombinat, sob despacho do
+    // Gossnab — gossnab#111), com validação de integridade antes.
     assert!(
-        deploy_apk_block.contains("cccp package upload"),
-        "deploy-apk deve publicar o APK via cccp package upload para o Kombinat"
+        deploy_apk_block.contains("actions/upload-artifact"),
+        "build-apk deve subir o APK como artefato do Actions"
     );
     assert!(
-        deploy_apk_block.contains("--filename mocambo.apk"),
-        "deploy-apk deve preservar o nome canônico mocambo.apk no Generic Package"
+        deploy_apk_block.contains("mocambo-apk-${{ steps.meta.outputs.version }}"),
+        "build-apk deve nomear o artefato do APK pela versão canônica"
+    );
+    assert!(
+        deploy_apk_block.contains("site/mocambo.apk"),
+        "build-apk deve preservar o caminho canônico site/mocambo.apk do APK gerado"
+    );
+    assert!(
+        !deploy_apk_block.contains("cccp package upload"),
+        "build-apk não publica mais pros pacotes da forja: a CI não regrava nada na forja (gossnab#111)"
     );
     assert!(
         deploy_apk_block.contains("10485760"),
-        "deploy-apk deve validar o tamanho mínimo de 10MB do APK antes do upload"
+        "build-apk deve validar o tamanho mínimo de 10MB do APK antes do upload"
     );
 
     // Requisito 3: Ausência de deploy direto legado (R2 / trigger-pratilera)

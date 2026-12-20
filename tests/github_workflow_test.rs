@@ -1,135 +1,258 @@
-//! Contrato do espelho de checks no GitHub (ticket #92, onda 2 da CI
-//! externa) — ver `docs/dev/ci-e-espelho-github.md`.
+//! Contrato da CI no GitHub e da delivery em casa (ticket #99,
+//! desenho de 2026-12-20) — ver `docs/dev/ci-github-e-delivery.md`.
 //!
-//! Trava a equivalência entre o workflow canônico
-//! (`.forgejo/workflows/ci.yml`) e o espelho
-//! (`.github/workflows/ci.yml`): o espelho contém só os checks do job
-//! `test`, na imagem hermética vinda do GHCR, com a guarda de
-//! `server_url`, sem segredos e sem nenhum passo de publicação ou CD.
+//! Trava o desenho novo: tudo roda no GitHub (checks E builds) num
+//! workflow único, `.forgejo/workflows` não existe mais, os artefatos
+//! são nomeados pela VERSION canônica e o workflow não publica nada
+//! nem usa segredo de casa — quem entrega é o Kombinat, sob despacho
+//! do Gossnab.
 
 use std::fs;
+use std::path::Path;
 
-fn canonico() -> String {
-    fs::read_to_string(".forgejo/workflows/ci.yml").expect(".forgejo/workflows/ci.yml deve existir")
-}
-
-fn espelho() -> String {
+fn workflow() -> String {
     fs::read_to_string(".github/workflows/ci.yml")
-        .expect(".github/workflows/ci.yml deve existir (espelho de checks do ticket #92)")
+        .expect(".github/workflows/ci.yml deve existir (workflow único do ticket #99)")
+}
+
+fn bloco_job<'a>(workflow: &'a str, job: &str, proximo: Option<&str>) -> &'a str {
+    let resto = workflow
+        .split(job)
+        .nth(1)
+        .unwrap_or_else(|| panic!("job {job} ausente no workflow"));
+    match proximo {
+        Some(p) => resto.split(p).next().expect("bloco do job deve existir"),
+        None => resto,
+    }
 }
 
 #[test]
-fn espelho_usa_imagem_hermetica_do_ghcr() {
-    let espelho = espelho();
+fn workflow_da_forja_nao_existe_mais() {
     assert!(
-        espelho.contains("ghcr.io/lumenpink/gost-ci-cross:latest"),
-        "espelho deve usar a imagem gost-ci-cross do GHCR"
-    );
-    assert!(
-        !espelho.contains("gambi.2lp.in/lumen/gost-ci-cross"),
-        "espelho não deve apontar pro registro local da Gambi"
+        !Path::new(".forgejo/workflows/ci.yml").exists(),
+        ".forgejo/workflows/ci.yml foi aposentado no ticket #99: nenhum job roda em casa"
     );
 }
 
 #[test]
-fn canonico_usa_imagens_hermeticas_do_ghcr() {
-    let canonico = canonico();
+fn workflow_tem_os_quatro_jobs() {
+    let w = workflow();
+    for job in [
+        "test:",
+        "build-multiarch:",
+        "build-apk:",
+        "build-container:",
+    ] {
+        assert!(w.contains(job), "workflow deve declarar o job {job}");
+    }
+}
+
+#[test]
+fn todos_os_jobs_tem_guarda_de_server_url() {
+    let w = workflow();
+    let guardas = w
+        .matches("if: github.server_url == 'https://github.com'")
+        .count();
+    assert!(
+        guardas >= 4,
+        "cada job precisa da guarda contra o fallback da Forgejo (achadas {guardas})"
+    );
+}
+
+#[test]
+fn workflow_usa_imagens_hermeticas_do_ghcr() {
+    let w = workflow();
     for imagem in [
         "ghcr.io/lumenpink/gost-ci-cross:latest",
         "ghcr.io/lumenpink/gost-ci-flutter:latest",
     ] {
-        assert!(
-            canonico.contains(imagem),
-            "workflow canônico deve ler a imagem {imagem} do GHCR"
-        );
+        assert!(w.contains(imagem), "workflow deve usar a imagem {imagem}");
     }
     assert!(
-        !canonico.contains("gambi.2lp.in/lumen/gost-ci-"),
-        "workflow canônico não deve apontar pro registro local da Gambi"
+        !w.contains("gambi.2lp.in/lumen/gost-ci-"),
+        "workflow não deve apontar pro registro local da Gambi"
     );
 }
 
 #[test]
-fn espelho_tem_guarda_de_server_url() {
-    assert!(
-        espelho().contains("if: github.server_url == 'https://github.com'"),
-        "job do espelho precisa da guarda contra o fallback da Forgejo"
-    );
-}
-
-#[test]
-fn espelho_registra_safe_directory_pro_git_do_conteiner() {
-    assert!(
-        espelho().contains("git config --global --add safe.directory \"$GITHUB_WORKSPACE\""),
-        "job em contêiner precisa registrar o safe.directory após o checkout"
-    );
-}
-
-#[test]
-fn espelho_contem_so_os_checks_do_canonico() {
-    let espelho = espelho();
-    let canonico = canonico();
+fn workflow_contem_os_checks() {
+    let w = workflow();
     for comando in [
         "cargo fmt --check",
         "cargo clippy --all-targets -- -D warnings",
         "cargo test --all-targets",
         "cccp check --strict",
     ] {
-        assert!(
-            canonico.contains(comando),
-            "workflow canônico deve conter o check: {comando}"
-        );
-        assert!(espelho.contains(comando), "espelho sem o check: {comando}");
+        assert!(w.contains(comando), "workflow sem o check: {comando}");
     }
 }
 
 #[test]
-fn espelho_nao_publica_nem_usa_segredos() {
-    let espelho = espelho();
+fn workflow_registra_safe_directory_pro_git_do_conteiner() {
+    assert!(
+        workflow().contains("git config --global --add safe.directory \"$GITHUB_WORKSPACE\""),
+        "job em contêiner precisa registrar o safe.directory após o checkout"
+    );
+}
+
+#[test]
+fn workflow_configura_registro_nos_dois_cargo_homes() {
+    // Armadilha do quati#26: em job de contêiner o GitHub força
+    // HOME=/github/home, mas a imagem gost-ci fixa CARGO_HOME=/root/.cargo.
+    let w = workflow();
+    assert!(
+        w.contains("\"$HOME/.cargo/config.toml\""),
+        "workflow deve gravar a config do registro em $HOME/.cargo"
+    );
+    assert!(
+        w.contains("${CARGO_HOME:-$HOME/.cargo}/config.toml"),
+        "workflow deve gravar a config do registro também em $CARGO_HOME"
+    );
+}
+
+#[test]
+fn workflow_nao_traz_o_par_de_no_proxy_que_o_github_rejeita() {
+    let w = workflow();
+    assert!(
+        !(w.contains("no_proxy") && w.contains("NO_PROXY")),
+        "no_proxy e NO_PROXY juntos no mesmo env invalidam o workflow no GitHub"
+    );
+}
+
+#[test]
+fn builds_so_rodam_em_main_e_tags() {
+    let w = workflow();
+    assert!(
+        w.contains("github.ref == 'refs/heads/main'"),
+        "jobs de build devem ser condicionados à main"
+    );
+    assert!(
+        w.contains("startsWith(github.ref, 'refs/tags/v')"),
+        "jobs de build devem ser condicionados às tags v*"
+    );
+}
+
+#[test]
+fn versao_vem_do_version_sem_sufixo() {
+    let w = workflow();
+    assert!(
+        w.contains("cat VERSION"),
+        "a versão de publicação deve ser lida do arquivo VERSION"
+    );
+    assert!(
+        !w.contains("NIGHTLY_VER"),
+        "workflow não pode derivar segunda versão (gost#87)"
+    );
+    assert!(
+        !w.contains("-dev.${DATE_TAG}"),
+        "workflow não pode acrescentar sufixo -dev.<data>.<sha> à canônica (gost#87)"
+    );
+}
+
+#[test]
+fn artefatos_nomeados_pela_versao_canonica() {
+    let w = workflow();
+    assert!(
+        w.contains("actions/upload-artifact"),
+        "os builds devem subir os produtos como artefatos do Actions"
+    );
+    for nome in [
+        "mocambo-multiarch-${{ steps.meta.outputs.version }}",
+        "mocambo-apk-${{ steps.meta.outputs.version }}",
+        "mocambo-site-${{ steps.meta.outputs.version }}",
+    ] {
+        assert!(w.contains(nome), "artefato nomeado pela canônica: {nome}");
+    }
+}
+
+#[test]
+fn build_multiarch_preserva_o_empacotamento() {
+    let w = workflow();
+    let bloco = bloco_job(&w, "build-multiarch:", Some("build-apk:"));
+    for trecho in [
+        "x86_64-unknown-linux-musl",
+        "aarch64-unknown-linux-musl",
+        "x86_64-pc-windows-gnu",
+        "dist/packages",
+        "generate-manifest",
+        "SHA256SUMS",
+    ] {
+        assert!(
+            bloco.contains(trecho),
+            "build-multiarch deve preservar o empacotamento: {trecho}"
+        );
+    }
+}
+
+#[test]
+fn build_apk_roda_o_gate_canonico_antes_de_subir_o_artefato() {
+    let w = workflow();
+    let bloco = bloco_job(&w, "build-apk:", Some("build-container:"));
+    let verify_idx = bloco
+        .find("verify-apk-version.sh")
+        .expect("build-apk deve chamar scripts/verify-apk-version.sh (gost#87)");
+    let upload_idx = bloco
+        .find("Upload APK Artifact")
+        .expect("passo de upload do artefato do APK deve existir no build-apk");
+    assert!(
+        verify_idx < upload_idx,
+        "a verificação artefato x VERSION deve rodar antes de subir o artefato do APK"
+    );
+    assert!(
+        bloco.contains("10485760"),
+        "build-apk deve validar o tamanho mínimo de 10MB do APK"
+    );
+}
+
+#[test]
+fn build_container_so_constroi_sem_push() {
+    let w = workflow();
+    let bloco = bloco_job(&w, "build-container:", None);
+    assert!(
+        bloco.contains("docker build"),
+        "build-container deve construir a imagem do serviço"
+    );
+    assert!(
+        !bloco.contains("docker push"),
+        "build-container não empurra a imagem: o destino dela é a pendência \
+         de contrato de entrega (docs/dev/ci-github-e-delivery.md)"
+    );
+}
+
+#[test]
+fn workflow_nao_publica_nem_usa_segredos_de_casa() {
+    let w = workflow();
     for proibido in [
         "secrets.",
         "GAMBI_2LP_IN_TOKEN",
+        "GIT_2LP_TOKEN",
         "CLOUDFLARE_API_TOKEN",
-        "deploy-banca",
-        "deploy-apk",
-        "build-and-deploy-docker",
         "cccp package upload",
         "docker push",
         "notify-banca",
+        "credentials.toml",
     ] {
         assert!(
-            !espelho.contains(proibido),
-            "espelho não deve conter '{proibido}': publish/CD é exclusivo do canônico"
+            !w.contains(proibido),
+            "workflow não deve conter '{proibido}': a CI não publica e não \
+             regrava nada na forja (gossnab#111); quem entrega é o Kombinat"
         );
     }
-    assert!(
-        canonico().contains("cccp package upload"),
-        "o publish continua no workflow canônico"
-    );
 }
 
 #[test]
-fn espelho_configura_registro_nos_dois_cargo_homes() {
-    // Armadilha do quati#26: em job de contêiner o GitHub força
-    // HOME=/github/home, mas a imagem gost-ci fixa CARGO_HOME=/root/.cargo.
-    // O passo do registro precisa gravar a config nos dois lugares, senão
-    // o cargo não enxerga o índice do registro gambi.
-    let espelho = espelho();
+fn workflow_ainda_nao_tem_notify_molde_pendente() {
+    // O job notify é o molde do gossnab#112, ainda aberto. Enquanto o
+    // molde não existe, o workflow não improvisa webhook próprio —
+    // este teste cai de propósito quando o #112 pousar e o notify
+    // entrar pelo molde.
+    let w = workflow();
     assert!(
-        espelho.contains("\"$HOME/.cargo/config.toml\""),
-        "espelho deve gravar a config do registro em $HOME/.cargo"
+        !w.contains("webhooks/github"),
+        "sem notify improvisado: o molde é o gossnab#112 (pendente)"
     );
     assert!(
-        espelho.contains("${CARGO_HOME:-$HOME/.cargo}/config.toml"),
-        "espelho deve gravar a config do registro também em $CARGO_HOME"
-    );
-}
-
-#[test]
-fn espelho_nao_traz_o_par_de_no_proxy_que_o_github_rejeita() {
-    let espelho = espelho();
-    assert!(
-        !(espelho.contains("no_proxy") && espelho.contains("NO_PROXY")),
-        "no_proxy e NO_PROXY juntos no mesmo env invalidam o workflow no GitHub"
+        !w.contains("GOSSNAB_GITHUB_WEBHOOK_SECRET"),
+        "o segredo de notificação entra junto do molde do gossnab#112"
     );
 }

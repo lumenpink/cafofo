@@ -30,8 +30,8 @@ fn dev_counter(version: &str) -> String {
 
 #[test]
 fn workflow_nao_deriva_versao_com_sufixo() {
-    let workflow = std::fs::read_to_string(".forgejo/workflows/ci.yml")
-        .expect("workflow canônico deve existir");
+    let workflow = std::fs::read_to_string(".github/workflows/ci.yml")
+        .expect("workflow único deve existir");
     assert!(
         !workflow.contains("NIGHTLY_VER"),
         "workflow não pode derivar segunda versão (NIGHTLY_VER): a versão de publicação é o VERSION (gost#87)"
@@ -44,14 +44,14 @@ fn workflow_nao_deriva_versao_com_sufixo() {
 
 #[test]
 fn deploy_apk_verifica_manifesto_antes_do_upload() {
-    let workflow = std::fs::read_to_string(".forgejo/workflows/ci.yml")
-        .expect("workflow canônico deve existir");
+    let workflow = std::fs::read_to_string(".github/workflows/ci.yml")
+        .expect("workflow único deve existir");
     let verify_idx = workflow
         .find("verify-apk-version.sh")
-        .expect("job deploy-apk deve chamar scripts/verify-apk-version.sh");
+        .expect("job build-apk deve chamar scripts/verify-apk-version.sh");
     let upload_idx = workflow
-        .find("Publish Signed APK to Forgejo Generic Packages")
-        .expect("passo de upload do APK deve existir no workflow");
+        .find("Upload APK Artifact")
+        .expect("passo de upload do artefato do APK deve existir no workflow");
     assert!(
         verify_idx < upload_idx,
         "a verificação artefato x VERSION deve rodar antes do upload do APK"

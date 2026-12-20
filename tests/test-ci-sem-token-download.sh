@@ -1,12 +1,14 @@
 #!/bin/bash
 # Contrato do ticket #83: nenhum workflow escreve credentials.toml com
 # token — os jobs deste repo só baixam crates do registro da Gambi
-# (auth-required: false); token é só para publish/push, que não existem
-# aqui. A configuração do registro (config.toml com a URL) permanece.
+# (auth-required: false); token é só para publish/push, que a CI não
+# faz (desenho do #99/gossnab#111: a CI não publica; quem entrega é o
+# Kombinat). A configuração do registro (config.toml com a URL)
+# permanece. Desde o #99 o workflow único é o do GitHub.
 set -eo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOWS_DIR="${ROOT_DIR}/.forgejo/workflows"
+WORKFLOWS_DIR="${ROOT_DIR}/.github/workflows"
 
 echo "=== [TEST] CI sem token de download (mocambo#83) ==="
 

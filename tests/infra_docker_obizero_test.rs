@@ -83,19 +83,32 @@ fn test_caddyfile_reverse_proxy_and_vpn_routing() {
 
 #[test]
 fn test_ci_cd_docker_build_and_obizero_deploy() {
-    let ci_path = Path::new(".forgejo/workflows/ci.yml");
-    assert!(ci_path.exists(), ".forgejo/workflows/ci.yml deve existir");
+    // Desenho do ticket #99: o workflow único é o do GitHub; o da forja
+    // foi aposentado. O job de contêiner só CONSTRÓI a imagem — o push
+    // pro registro e o deploy são da delivery (Kombinat), e o destino
+    // da imagem construída no GitHub é a pendência de contrato de
+    // entrega registrada em docs/dev/ci-github-e-delivery.md.
+    assert!(
+        !Path::new(".forgejo/workflows/ci.yml").exists(),
+        ".forgejo/workflows/ci.yml foi aposentado no ticket #99"
+    );
+    let ci_path = Path::new(".github/workflows/ci.yml");
+    assert!(ci_path.exists(), ".github/workflows/ci.yml deve existir");
 
     let ci_content = fs::read_to_string(ci_path).unwrap();
     assert!(
-        ci_content.contains("build-and-deploy-docker:"),
-        "Workflow ci.yml deve conter o job build-and-deploy-docker"
+        ci_content.contains("build-container:"),
+        "Workflow ci.yml deve conter o job build-container"
     );
     assert!(
-        ci_content.contains("gambi.2lp.in/lumen/mocambo:latest"),
-        "Workflow ci.yml deve publicar a imagem gambi.2lp.in/lumen/mocambo:latest"
+        ci_content.contains("docker build"),
+        "Workflow ci.yml deve construir a imagem do serviço"
     );
-    // Publicação da imagem no registry sem reset direto via SSH (CD gerenciado pelo Kombinat)
+    assert!(
+        !ci_content.contains("docker push"),
+        "Workflow ci.yml não empurra imagem pra registro nenhum: publish é da delivery (gossnab#111)"
+    );
+    // Deploy direto via SSH segue proibido (CD gerenciado pelo Kombinat)
     assert!(
         !ci_content.contains("cd ~/stacks/mocambo"),
         "Workflow ci.yml não deve executar deploy direto via SSH no obizero"
