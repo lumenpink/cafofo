@@ -256,3 +256,27 @@ fn workflow_ainda_nao_tem_notify_molde_pendente() {
         "o segredo de notificação entra junto do molde do gossnab#112"
     );
 }
+
+#[test]
+fn build_apk_nao_assina_release_na_ci() {
+    // Ticket #103: a assinatura de release mora na delivery (Kombinat,
+    // kombinat#75), não na CI. O passo de build do APK não pode
+    // anunciar assinatura, e o workflow não pode referenciar keystore
+    // nem segredo de assinatura — a chave da fábrica nunca sai de casa.
+    let w = workflow();
+    let bloco = bloco_job(&w, "build-apk:", Some("build-container:"));
+    assert!(
+        !bloco.contains("Compile and Sign"),
+        "o passo de build do APK não assina release na CI (assinatura é na delivery, kombinat#75)"
+    );
+    assert!(
+        bloco.contains("delivery"),
+        "o build-apk deve declarar que a assinatura de release acontece na delivery"
+    );
+    for proibido in ["keystore", "in_twolp_release", "KEYSTORE"] {
+        assert!(
+            !w.contains(proibido),
+            "workflow não deve conter '{proibido}': a keystore da fábrica nunca sai de casa (ticket #103)"
+        );
+    }
+}
