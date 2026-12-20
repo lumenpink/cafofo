@@ -143,9 +143,11 @@ fn test_check_update_pinado_bloqueia_sem_force() {
     let (_banca, base) = banca_fixture("#!/bin/sh\necho novo\n", "9.9.9");
     let state_dir = TempDir::new().unwrap();
     let state = state_dir.path().join("update_check.json");
-    let mut config = UserConfig::default();
-    config.pinned = true;
-    config.pin = Some("0.3.0".to_string());
+    let config = UserConfig {
+        pinned: true,
+        pin: Some("0.3.0".to_string()),
+        ..UserConfig::default()
+    };
 
     let check = check_update(&request(&base, &config, &state)).unwrap();
     assert!(check.pinned);
