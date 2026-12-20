@@ -45,8 +45,13 @@ jobs:
 
       - name: "Configure Gambi Cargo Registry"
         run: |
-          mkdir -p "$HOME/.cargo"
+          # Grava nos dois lugares (armadilha do quati#26): em job de
+          # contêiner o GitHub força HOME=/github/home, mas a imagem
+          # gost-ci fixa CARGO_HOME=/root/.cargo — gravar só no $HOME
+          # faz o cargo não enxergar o índice do registro gambi.
+          mkdir -p "$HOME/.cargo" "${CARGO_HOME:-$HOME/.cargo}"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
           # Sem credentials.toml — o registro da Gambi é
           # auth-required: false para download; token é só publish/push,
           # que este workflow não faz.

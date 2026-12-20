@@ -109,6 +109,23 @@ fn espelho_nao_publica_nem_usa_segredos() {
 }
 
 #[test]
+fn espelho_configura_registro_nos_dois_cargo_homes() {
+    // Armadilha do quati#26: em job de contêiner o GitHub força
+    // HOME=/github/home, mas a imagem gost-ci fixa CARGO_HOME=/root/.cargo.
+    // O passo do registro precisa gravar a config nos dois lugares, senão
+    // o cargo não enxerga o índice do registro gambi.
+    let espelho = espelho();
+    assert!(
+        espelho.contains("\"$HOME/.cargo/config.toml\""),
+        "espelho deve gravar a config do registro em $HOME/.cargo"
+    );
+    assert!(
+        espelho.contains("${CARGO_HOME:-$HOME/.cargo}/config.toml"),
+        "espelho deve gravar a config do registro também em $CARGO_HOME"
+    );
+}
+
+#[test]
 fn espelho_nao_traz_o_par_de_no_proxy_que_o_github_rejeita() {
     let espelho = espelho();
     assert!(

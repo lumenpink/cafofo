@@ -55,8 +55,12 @@ O mocambo não tem dependências do registro interno da Gambi (o
 `Cargo.lock` resolve tudo do crates.io público). O passo de configuração
 do registro entra no espelho só por paridade com o canônico, e ele é
 anônimo: o registro da Gambi é `auth-required: false` pra download, e
-token é só publish/push, que o espelho não faz. Nenhum segredo mora no
-workflow do espelho.
+token é só publish/push, que o espelho não faz. No espelho, o passo grava
+a config nos dois lugares — `$HOME/.cargo` e `$CARGO_HOME` — porque em
+job de contêiner o GitHub força `HOME=/github/home` enquanto a imagem
+gost-ci fixa `CARGO_HOME=/root/.cargo` (armadilha provada no quati#26):
+gravar num lugar só faz o cargo não enxergar o índice do registro.
+Nenhum segredo mora no workflow do espelho.
 
 ## Regra de sincronia
 
