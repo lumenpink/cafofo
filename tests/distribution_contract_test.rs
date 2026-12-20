@@ -241,7 +241,7 @@ fn test_ci_deploy_apk_job_contract() {
         "O job deploy-apk não deve declarar container no job level para não quebrar Node.js no runner act"
     );
     assert!(
-        deploy_apk_block.contains("docker pull gambi.2lp.in/lumen/gost-ci-flutter:latest"),
+        deploy_apk_block.contains("docker pull ghcr.io/lumenpink/gost-ci-flutter:latest"),
         "deploy-apk deve realizar pull explícito da imagem gost-ci-flutter para execução via Docker host"
     );
 
