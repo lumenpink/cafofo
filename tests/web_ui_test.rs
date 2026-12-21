@@ -149,3 +149,76 @@ async fn test_api_files_and_raw_streaming() {
 
     assert_eq!(res_dir_raw.status(), StatusCode::FORBIDDEN);
 }
+
+// --- #95: metadados visíveis e preview de texto na navegação web ---
+
+#[tokio::test]
+async fn test_web_ui_mostra_metadados_completos_95() {
+    let temp_dir = TempDir::new().unwrap();
+    let config = Config::new_for_test(temp_dir.path());
+    let db = Database::init(&config.db_path).unwrap();
+    let app = create_app(config, db).await.unwrap();
+
+    let res = app
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let html = String::from_utf8_lossy(&body);
+
+    // O cartão de cada item renderiza o "modificado em" que a API
+    // já manda: campo modified formatado como data legível.
+    assert!(
+        html.contains("formatModified"),
+        "a página deve formatar o modified dos itens (#95)"
+    );
+    assert!(
+        html.contains("item.modified"),
+        "o cartão deve usar item.modified (#95)"
+    );
+    assert!(
+        html.contains("toLocaleString"),
+        "a data de modificação deve ser legível (#95)"
+    );
+    // Download sempre à mão no modal, para qualquer tipo.
+    assert!(
+        html.contains("modal-download"),
+        "o modal de preview deve oferecer download via /raw (#95)"
+    );
+}
+
+#[tokio::test]
+async fn test_web_ui_preview_de_texto_95() {
+    let temp_dir = TempDir::new().unwrap();
+    let config = Config::new_for_test(temp_dir.path());
+    let db = Database::init(&config.db_path).unwrap();
+    let app = create_app(config, db).await.unwrap();
+
+    let res = app
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let html = String::from_utf8_lossy(&body);
+
+    // Preview simples de texto/Markdown: busca o conteúdo de /raw
+    // como texto e mostra escapado num <pre>, sem interpretar HTML.
+    assert!(
+        html.contains("text/markdown"),
+        "o preview deve reconhecer Markdown (#95)"
+    );
+    assert!(
+        html.contains(".text()"),
+        "o preview de texto busca o conteúdo de /raw como texto (#95)"
+    );
+    assert!(
+        html.contains("<pre"),
+        "o preview de texto mostra o conteúdo num <pre> escapado (#95)"
+    );
+}
