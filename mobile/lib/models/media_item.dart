@@ -2,6 +2,11 @@ enum SyncStatus {
   pending,
   synced,
   offloaded,
+
+  /// Tentativa de envio falhou; o motivo nomeado fica em
+  /// [MediaItem.lastError] e o item volta pra fila na próxima
+  /// sincronização (#97: falha engolida é defeito).
+  failed,
 }
 
 class MediaItem {
@@ -14,6 +19,11 @@ class MediaItem {
   final String source;
   final String originalRelativePath;
   SyncStatus syncStatus;
+
+  /// Motivo nomeado da última falha de envio (ex.:
+  /// `ERR_DAV_PUT_409`), quando [syncStatus] é
+  /// [SyncStatus.failed]. Sucesso limpa. Persiste com a fila (#97).
+  String? lastError;
 
   /// Favorito (ADR-007, #66): nunca removido automaticamente.
   bool favorite;
@@ -28,6 +38,7 @@ class MediaItem {
     this.source = 'Outros',
     this.originalRelativePath = '',
     this.syncStatus = SyncStatus.pending,
+    this.lastError,
     this.favorite = false,
   });
 
@@ -47,6 +58,7 @@ class MediaItem {
         'source': source,
         'originalRelativePath': originalRelativePath,
         'syncStatus': syncStatus.name,
+        'lastError': lastError,
         'favorite': favorite,
       };
 
@@ -59,9 +71,10 @@ class MediaItem {
         sha256: json['sha256'] as String,
         source: json['source'] as String? ?? 'Outros',
         originalRelativePath: json['originalRelativePath'] as String? ?? '',
-        syncStatus: SyncStatus.values.byName(
-          json['syncStatus'] as String? ?? 'pending',
-        ),
+        syncStatus: SyncStatus.values
+                .asNameMap()[json['syncStatus'] as String? ?? 'pending'] ??
+            SyncStatus.pending,
+        lastError: json['lastError'] as String?,
         favorite: json['favorite'] as bool? ?? false,
       );
 }

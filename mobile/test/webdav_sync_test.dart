@@ -12,17 +12,21 @@ import 'package:mocambo_mobile/services/webdav_sync.dart';
 /// servidor real (provado contra a instância local em 2026-12-21).
 /// O espaço nasce só com `Timeline/` — ano e mês não existem.
 class FakeDavServer {
-  final Set<String> collections = {'/dav/Timeline'};
+  final Set<String> collections = {'/dav', '/dav/Timeline'};
   final List<String> requests = [];
   final Map<String, int> putStatusByPath = {};
 
-  http_testing.MockClient get client => http_testing.MockClient((request) async {
+  http_testing.MockClient get client =>
+      http_testing.MockClient((request) async {
         final path = request.url.path;
         requests.add('${request.method} $path');
         if (request.method == 'HEAD' && path.startsWith('/api/files/check/')) {
           return http.Response('', 404);
         }
         if (request.method == 'MKCOL') {
+          if (collections.contains(path)) {
+            return http.Response('coleção já existe', 405);
+          }
           final parent = path.substring(0, path.lastIndexOf('/'));
           if (parent.isNotEmpty && !collections.contains(parent)) {
             return http.Response('pai inexistente', 409);
@@ -78,8 +82,7 @@ void main() {
     expect(ok, isTrue,
         reason: 'sem MKCOL o PUT cai em 409 e nada pousa no servidor');
     expect(item.syncStatus, SyncStatus.synced);
-    final putIndex =
-        server.requests.indexWhere((r) => r.startsWith('PUT '));
+    final putIndex = server.requests.indexWhere((r) => r.startsWith('PUT '));
     final mkcolIndexes = <int>[
       for (var i = 0; i < server.requests.length; i++)
         if (server.requests[i].startsWith('MKCOL ')) i,
@@ -114,8 +117,7 @@ void main() {
     expect(item.lastError, 'ERR_DAV_PUT_500');
   });
 
-  test('syncPendingMedia resume as falhas com motivo no resultado',
-      () async {
+  test('syncPendingMedia resume as falhas com motivo no resultado', () async {
     final dir = await Directory.systemTemp.createTemp('mocambo-sync-test');
     addTearDown(() => dir.delete(recursive: true));
     final server = FakeDavServer();

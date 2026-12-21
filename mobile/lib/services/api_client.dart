@@ -42,7 +42,11 @@ class ApiClient {
   Future<bool> checkFileExists(String sha256) async {
     try {
       final uri = Uri.parse('${config.cleanBaseUrl}/api/files/check/$sha256');
-      final response = await _client.head(uri, headers: _headers);
+      // Timeout (#97): esta chamada está no caminho de sync; sem
+      // prazo, uma requisição travada parava a fila pra sempre.
+      final response = await _client
+          .head(uri, headers: _headers)
+          .timeout(const Duration(seconds: 30));
       return response.statusCode == 200;
     } catch (_) {
       return false;
@@ -147,8 +151,7 @@ class ApiClient {
 
   Future<bool> ackTombstones(String deviceId, List<String> paths) async {
     try {
-      final uri =
-          Uri.parse('${config.cleanBaseUrl}/api/sync/tombstones/ack');
+      final uri = Uri.parse('${config.cleanBaseUrl}/api/sync/tombstones/ack');
       final headers = Map<String, String>.from(_headers);
       headers['Content-Type'] = 'application/json';
       final response = await _client.post(uri,
@@ -182,7 +185,9 @@ class ApiClient {
         'source': source,
         'original_path': originalPath,
       });
-      final response = await _client.post(uri, headers: headers, body: payload);
+      final response = await _client
+          .post(uri, headers: headers, body: payload)
+          .timeout(const Duration(seconds: 30));
       return response.statusCode == 201 || response.statusCode == 200;
     } catch (_) {
       return false;
@@ -201,7 +206,8 @@ class ApiClient {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final results = data['results'] as List<dynamic>? ?? [];
         return results
-            .map((item) => SearchResultItem.fromJson(item as Map<String, dynamic>))
+            .map((item) =>
+                SearchResultItem.fromJson(item as Map<String, dynamic>))
             .toList();
       }
       return [];
