@@ -452,3 +452,77 @@ fn test_android_release_signing_fallback_contract() {
         "sem a keystore da fábrica, o release deve cair pra signingConfig debug embutida do AGP (assinatura descartável)"
     );
 }
+
+#[test]
+fn test_mobile_sync_reliability_contract_97() {
+    // Ticket #97: a fila de sincronização do app andava na tela e
+    // nada pousava no servidor. Causas provadas contra o servidor
+    // real (comentário de investigação do ticket): PUT sem coleções
+    // pai = 409; falha engolida sem motivo; fila só em memória;
+    // varredura/hash pesados no isolate principal; chamadas sem
+    // timeout. Contrato permanente: docs/dev/sync-do-app.md.
+    let webdav_code = fs::read_to_string("mobile/lib/services/webdav_sync.dart").unwrap();
+    assert!(
+        webdav_code.contains("MKCOL"),
+        "webdav_sync.dart deve garantir as coleções-pai com MKCOL antes do PUT (#97)"
+    );
+    assert!(
+        webdav_code.contains("ERR_DAV_PUT_"),
+        "webdav_sync.dart deve nomear o erro do PUT (ERR_DAV_PUT_<status>) em vez de engolir a falha (#97)"
+    );
+    assert!(
+        webdav_code.contains("ERR_DAV_MKCOL_"),
+        "webdav_sync.dart deve nomear o erro do MKCOL (ERR_DAV_MKCOL_<status>) (#97)"
+    );
+    assert!(
+        webdav_code.contains(".timeout("),
+        "toda chamada HTTP do caminho de sync deve ter timeout (#97)"
+    );
+
+    // Fila persistente e retomável: store próprio, usado pelo main.
+    assert!(
+        Path::new("mobile/lib/services/sync_queue_store.dart").exists(),
+        "mobile/lib/services/sync_queue_store.dart deve existir: a fila persiste em disco (#97)"
+    );
+    let main_code = fs::read_to_string("mobile/lib/main.dart").unwrap();
+    assert!(
+        main_code.contains("SyncQueueStore"),
+        "main.dart deve carregar e salvar a fila via SyncQueueStore (#97)"
+    );
+    assert!(
+        main_code.contains("Isolate"),
+        "main.dart deve rodar a varredura fora do isolate principal (#97)"
+    );
+
+    // Scanner: hash por stream, sem carregar o arquivo inteiro.
+    let scanner_code = fs::read_to_string("mobile/lib/services/media_scanner.dart").unwrap();
+    assert!(
+        !scanner_code.contains("readAsBytes"),
+        "media_scanner.dart não pode ler o arquivo inteiro pra calcular o hash (#97)"
+    );
+    assert!(
+        scanner_code.contains("openRead"),
+        "media_scanner.dart deve hashear por stream (openRead) (#97)"
+    );
+
+    // Item carrega o status de falha e o motivo nomeado.
+    let item_code = fs::read_to_string("mobile/lib/models/media_item.dart").unwrap();
+    assert!(
+        item_code.contains("failed"),
+        "media_item.dart deve ter o status failed no SyncStatus (#97)"
+    );
+    assert!(
+        item_code.contains("lastError"),
+        "media_item.dart deve carregar lastError com o motivo da falha (#97)"
+    );
+
+    // A prova ponta-a-ponta existe e é executável.
+    assert!(
+        Path::new("scripts/e2e-sync-local.sh").exists(),
+        "scripts/e2e-sync-local.sh deve existir: é o harness da prova do sync contra o servidor real (#97)"
+    );
+    assert!(
+        Path::new("mobile/test/sync_e2e_test.dart").exists(),
+        "mobile/test/sync_e2e_test.dart deve existir: teste de integração do sync contra o servidor real (#97)"
+    );
+}
