@@ -561,6 +561,9 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
         <button class="close-btn" id="modal-close">&times;</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
+      <div style="padding: 0.75rem 1rem; border-top: 1px solid var(--border);">
+        <a id="modal-download" href='#' download="" style="color: var(--accent);">⬇ Baixar arquivo</a>
+      </div>
     </div>
   </div>
 
@@ -581,6 +584,12 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
       const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    // "Modificado em" legível (#95): a API manda epoch em segundos.
+    function formatModified(modified) {
+      if (!modified) return '';
+      return new Date(modified * 1000).toLocaleString('pt-BR');
     }
 
     async function loadDirectory(path) {
@@ -617,7 +626,8 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
           card.innerHTML = `
             ${iconHtml}
             <div class="item-name">${escapeHtml(item.name)}</div>
-            <div class="item-meta">${item.is_dir ? 'Pasta' : formatBytes(item.size)}</div>
+            <div class="item-meta">${item.is_dir ? 'Pasta' : formatBytes(item.size) + ' · ' + escapeHtml(item.mime_type)}</div>
+            ${item.modified ? '<div class="item-meta">' + formatModified(item.modified) + '</div>' : ''}
             <div>${starHtml}${trashHtml}</div>
           `;
           const delBtn = card.querySelector('.del-btn');
@@ -680,12 +690,37 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
       title.textContent = item.name;
       body.innerHTML = '';
 
+      // Download sempre à mão, para qualquer tipo (#95).
+      const download = document.getElementById('modal-download');
+      download.href = '/raw' + encodeURI(item.path);
+      download.setAttribute('download', item.name);
+
+      const lowerName = item.name.toLowerCase();
+      const isText = item.mime_type.startsWith('text/') ||
+        item.mime_type === 'text/markdown' ||
+        lowerName.endsWith('.md') || lowerName.endsWith('.markdown');
+
       if (item.mime_type.startsWith('image/')) {
         body.innerHTML = `<img src="/raw${encodeURI(item.path)}" alt="${escapeHtml(item.name)}">`;
       } else if (item.mime_type.startsWith('video/')) {
         body.innerHTML = `<video controls autoplay style="max-width: 100%; max-height: 75vh;"><source src="/raw${encodeURI(item.path)}" type="${item.mime_type}"></video>`;
+      } else if (isText) {
+        // Preview de texto/Markdown (#95): conteúdo de /raw sempre
+        // escapado — preview nunca interpreta HTML do arquivo.
+        body.innerHTML = '<p style="color: var(--text-muted);">Carregando texto...</p>';
+        fetch('/raw' + encodeURI(item.path))
+          .then(r => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+          })
+          .then(text => {
+            body.innerHTML = '<pre style="white-space: pre-wrap; word-break: break-word; max-width: 80ch; text-align: left;">' + escapeHtml(text) + '</pre>';
+          })
+          .catch(e => {
+            body.innerHTML = '<p style="color: var(--danger);">Erro ao carregar o texto: ' + escapeHtml(e.message) + '</p>';
+          });
       } else {
-        body.innerHTML = `<p style="padding: 2rem;"><a href="/raw${encodeURI(item.path)}" download="${escapeHtml(item.name)}" style="color: var(--accent);">⬇ Baixar ${escapeHtml(item.name)}</a></p>`;
+        body.innerHTML = `<p style="padding: 2rem;">Este tipo de arquivo não tem preview — baixe pelo link abaixo do modal.</p>`;
       }
 
       modal.classList.add('active');
