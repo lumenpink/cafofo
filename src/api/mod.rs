@@ -145,6 +145,16 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/conflitos", get(crate::web_ui::conflicts_page_handler))
         .route("/conflicts", get(crate::web_ui::conflicts_page_handler))
+        .route("/tokens", get(crate::web_ui::service_tokens_page_handler))
+        .route(
+            "/api/service-tokens",
+            get(crate::web_ui::list_service_tokens_handler)
+                .post(crate::web_ui::create_service_token_handler),
+        )
+        .route(
+            "/api/service-tokens/{id}",
+            delete(crate::web_ui::revoke_service_token_handler),
+        )
         .with_state(state)
 }
 
