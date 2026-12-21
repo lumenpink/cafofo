@@ -130,7 +130,10 @@ class ProviderHarnessTest {
         var dirRow: Map<String, Any?>? = null
         var rootChildren: List<Map<String, Any?>> = emptyList()
         while (System.currentTimeMillis() < deadline) {
-            rootChildren = rows(provider.queryChildDocuments(rootDocId, null, null))
+            // O cast fixa a sobrecarga que o provedor implementa,
+            // (String, Array<out String>?, String?); sem ele o null
+            // final é ambíguo com a sobrecarga de Bundle.
+            rootChildren = rows(provider.queryChildDocuments(rootDocId, null, null as String?))
             dirRow = rootChildren.firstOrNull {
                 it[DocumentsContract.Document.COLUMN_DISPLAY_NAME] == expectedDir
             }
@@ -149,7 +152,7 @@ class ProviderHarnessTest {
         )
 
         // 4. Filhos da pasta: o arquivo semeado aparece com tipo de arquivo.
-        val dirChildren = rows(provider.queryChildDocuments(expectedDir, null, null))
+        val dirChildren = rows(provider.queryChildDocuments(expectedDir, null, null as String?))
         println("FILHOS DE $expectedDir: $dirChildren")
         val fileRow = dirChildren.firstOrNull {
             it[DocumentsContract.Document.COLUMN_DISPLAY_NAME] == expectedName
@@ -185,7 +188,7 @@ class ProviderHarnessTest {
         // A consulta NÃO pode bloquear a thread do seletor por
         // dezenas de segundos: o Files desiste da raiz muito antes.
         val t0 = System.currentTimeMillis()
-        val children = rows(provider.queryChildDocuments(rootDocId, null, null))
+        val children = rows(provider.queryChildDocuments(rootDocId, null, null as String?))
         val elapsed = System.currentTimeMillis() - t0
         println("SERVIDOR FORA: queryChildDocuments(raiz) levou ${elapsed}ms, filhos=${children.size}")
         assertTrue(
@@ -232,7 +235,7 @@ class ProviderHarnessTest {
             val rootDocId = roots[0][DocumentsContract.Root.COLUMN_DOCUMENT_ID] as String
             val t0 = System.currentTimeMillis()
             rows(provider.queryDocument(rootDocId, null))
-            rows(provider.queryChildDocuments(rootDocId, null, null))
+            rows(provider.queryChildDocuments(rootDocId, null, null as String?))
             val elapsed = System.currentTimeMillis() - t0
             println("SERVIDOR LENTO: queryDocument+queryChildDocuments(raiz) levaram ${elapsed}ms")
             assertTrue(

@@ -55,6 +55,19 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// Encoding fixo UTF-8 na compilação Java: sem isto o javac usa o
+// charset do locale da máquina e derruba a compilação com
+// "unmappable character for encoding US-ASCII" em fonte/comentário
+// com acento quando o ambiente não tem locale UTF-8 (foi o que
+// quebrou a primeira rodada da prova no obizero, #98). A escolha é
+// fixar aqui, no build, pra o harness ser autossuficiente em
+// qualquer máquina, sem depender de locale nem de flag no run.sh.
+// (O compilador Kotlin lê as fontes como UTF-8 por desenho; os
+// erros de encoding daquela rodada foram só do javac, no R.java.)
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 kotlin {
     jvmToolchain(17)
 }
