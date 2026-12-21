@@ -1,5 +1,6 @@
 package `in`.twolp.mocambo
 
+import android.content.pm.ProviderInfo
 import android.provider.DocumentsContract
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -36,9 +37,12 @@ import java.security.MessageDigest
  *    falha tem que aparecer no resumo da raiz).
  */
 @RunWith(RobolectricTestRunner::class)
-// O manifest de teste (src/test/AndroidManifest.xml) declara o
-// provider com a authority real; sem ele o Robolectric não
-// resolve a declaração e o attachInfo recebe ProviderInfo null.
+// O manifesto de teste (src/test/AndroidManifest.xml) declara o
+// ambiente do app com fidelidade (pacote, provider, authority),
+// mas a CRIAÇÃO do provider não depende mais de o Robolectric
+// resolver essa declaração: o newProvider monta o ProviderInfo
+// no código e o entrega ao create(ProviderInfo) do controlador
+// (sexta rodada da prova, tulipa-infra#247 — ver newProvider).
 @Config(sdk = [34], manifest = "src/test/AndroidManifest.xml")
 class ProviderHarnessTest {
 
@@ -84,8 +88,50 @@ class ProviderHarnessTest {
                 .put("password", "")
                 .toString()
         )
+        // Criação PROGRAMÁTICA do provider (sexta rodada da prova
+        // no obizero, tulipa-infra#247): o ProviderInfo é montado
+        // aqui, no código, e entregue ao create(ProviderInfo) do
+        // ContentProviderController — a criação NÃO depende de o
+        // Robolectric resolver a declaração do manifesto.
+        //
+        // Por que: o create() sem argumentos (o das cinco
+        // primeiras rodadas, via buildContentProvider(...).create())
+        // resolve o ProviderInfo pelo PackageManager a partir do
+        // manifesto; quando a resolução não acha a declaração, ele
+        // registra o erro e segue com null, e o attachInfo do
+        // DocumentsProvider estoura NPE ("info is null") — foi o
+        // ponto exato de falha das rodadas 4 e 5, com e sem o
+        // manifesto de teste presente. Variável removida: o info
+        // nasce aqui.
+        //
+        // Os campos são os que o próprio DocumentsProvider lê no
+        // attachInfo (android-all API 34, conferido no bytecode):
+        // authority (registerAuthority), exported == true,
+        // grantUriPermissions == true e readPermission ==
+        // writePermission == MANAGE_DOCUMENTS; fora isso ele
+        // lança SecurityException. name, packageName e
+        // applicationInfo espelham a declaração real do app, como
+        // viriam num ProviderInfo resolvido pelo sistema.
+        //
+        // Caminho escolhido: create(ProviderInfo), API pública do
+        // org.robolectric.android.controller.ContentProviderController
+        // na pilha 4.14.1 (shadows-framework 4.14.1; assinaturas
+        // conferidas no jar publicado). A alternativa
+        // create(String) monta um ProviderInfo só com a authority
+        // e cairia nas checagens do attachInfo acima; o create()
+        // sem argumentos é justamente o caminho removido.
+        val info = ProviderInfo().apply {
+            name = MocamboDocumentsProvider::class.java.name
+            packageName = "in.twolp.mocambo"
+            authority = MocamboDocumentsProvider.AUTHORITY
+            applicationInfo = app.applicationInfo
+            exported = true
+            grantUriPermissions = true
+            readPermission = "android.permission.MANAGE_DOCUMENTS"
+            writePermission = "android.permission.MANAGE_DOCUMENTS"
+        }
         return Robolectric.buildContentProvider(MocamboDocumentsProvider::class.java)
-            .create().get()
+            .create(info).get()
     }
 
     private fun rootSummary(provider: MocamboDocumentsProvider): String? {

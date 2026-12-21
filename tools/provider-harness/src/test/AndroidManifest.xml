@@ -1,21 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Manifesto de TESTE do harness (#98), apontado pelo @Config do
-  ProviderHarnessTest. Sem ele, o Robolectric não encontra
-  manifesto nenhum ("WARNING: No manifest file found at
-  ./AndroidManifest.xml"), não resolve a declaração do provider
-  e o attachInfo recebe um ProviderInfo null — NPE em
-  DocumentsProvider.attachInfo no
-  Robolectric.buildContentProvider(...).create() (quarta rodada
-  da prova no obizero, tulipa-infra#247).
+  ProviderHarnessTest. Replica o mínimo fiel da declaração do
+  app (mobile/android/app/src/main/AndroidManifest.xml): mesmo
+  pacote, mesmo provider, mesma authority
+  (in.twolp.mocambo.documents), mesma permissão de guarda e o
+  intent-filter de DOCUMENTS_PROVIDER. Nada de Activity nem de
+  applicationName do Flutter: aqui quem sobe é só o provider,
+  direto.
 
-  Replica o mínimo fiel da declaração do app
-  (mobile/android/app/src/main/AndroidManifest.xml): mesmo
-  provider, mesma authority (in.twolp.mocambo.documents), mesma
-  permissão de guarda e o intent-filter de DOCUMENTS_PROVIDER —
-  só o que esse provider precisa pra existir no ambiente de
-  teste. Nada de Activity nem de applicationName do Flutter:
-  aqui quem sobe é só o provider, direto.
+  Ele NÃO é mais peça da criação do provider. Nas rodadas 4 e 5
+  da prova no obizero (tulipa-infra#247), o
+  Robolectric.buildContentProvider(...).create() resolvia o
+  ProviderInfo a partir desta declaração via PackageManager e,
+  sem encontrá-la, seguia com null até o NPE no attachInfo do
+  DocumentsProvider ("info is null") — com o manifesto presente
+  e o aviso de manifesto sumido, o info continuou null. Da
+  sexta rodada em diante o teste monta o ProviderInfo no código
+  e o entrega ao create(ProviderInfo) do controlador; este
+  manifesto fica pela fidelidade do ambiente (pacote e
+  declaração), não como caminho de resolução.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="in.twolp.mocambo">
