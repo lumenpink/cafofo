@@ -9,8 +9,13 @@ use std::time::UNIX_EPOCH;
 use tokio_util::io::ReaderStream;
 
 use crate::api::AppState;
-use crate::auth::{audit_service_token, extract_identity, PeerIp};
+use crate::auth::{
+    audit_service_token, ensure_not_service_token, extract_identity, PeerIp, RequestIdentity,
+};
+use crate::service_tokens::ServiceTokenScope;
 use crate::webdav::SHARED_MOUNT_NAME;
+use std::net::IpAddr;
+use std::str::FromStr;
 
 #[derive(Debug, Deserialize)]
 pub struct ListFilesQuery {
@@ -540,7 +545,7 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
       MOCAMBO
       <span>Cofre Soberano & WebDAV</span>
     </div>
-    <nav><a href="/conflitos" style="color: var(--accent);">Conflitos</a></nav>
+    <nav><a href="/conflitos" style="color: var(--accent);">Conflitos</a> · <a href="/tokens" style="color: var(--accent);">Tokens</a></nav>
     <div class="search-box">
       <input type="text" id="search-input" placeholder="Buscar texto (FTS5) ou imagens semânticas...">
       <button id="search-btn">Buscar</button>
@@ -836,6 +841,262 @@ async function carregar() {
   }
   el.innerHTML = html + '</table>';
 }
+carregar();
+</script>
+</body>
+</html>"#;
+
+/// Identidade de administração de tokens (#110): a identidade comum
+/// (Remote-User do proxy confiável/Authelia) administra os próprios
+/// tokens; identidade de token de serviço é recusada — token não
+/// cunha token (guarda `ensure_not_service_token`).
+fn admin_identity(
+    state: &AppState,
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+) -> Result<RequestIdentity, Box<Response>> {
+    let identity = match extract_identity(&state.config, &state.db, peer_ip, headers) {
+        Ok(id) => id,
+        Err(err) => return Err(Box::new(err.into_http_response())),
+    };
+    ensure_not_service_token(&identity)?;
+    Ok(identity)
+}
+
+/// Página de administração de tokens de serviço (#110).
+pub async fn service_tokens_page_handler() -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    (StatusCode::OK, headers, TOKENS_HTML).into_response()
+}
+
+/// Lista os tokens da usuária da sessão — só metadados, nunca o
+/// token nem o hash (o banco nem guarda o valor em claro).
+pub async fn list_service_tokens_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match admin_identity(&state, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+    match state.db.list_service_tokens(&identity.user_id) {
+        Ok(tokens) => (StatusCode::OK, Json(tokens)).into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao listar tokens").into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateServiceTokenPayload {
+    pub name: String,
+    pub scope: Option<String>,
+    pub expires_days: Option<u64>,
+}
+
+/// Cria um token da usuária da sessão na MESMA loja da CLI. O valor
+/// em claro só existe nesta resposta (`201`); no banco fica só o
+/// hash. A criação é registrada na auditoria de tokens.
+pub async fn create_service_token_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    Json(payload): Json<CreateServiceTokenPayload>,
+) -> Response {
+    let identity = match admin_identity(&state, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return (StatusCode::BAD_REQUEST, "Nome do token é obrigatório").into_response();
+    }
+    let scope = match payload.scope.as_deref() {
+        None => ServiceTokenScope::Read,
+        Some(raw) => match ServiceTokenScope::from_str(raw.trim()) {
+            Ok(scope) => scope,
+            Err(err) => return (StatusCode::BAD_REQUEST, err).into_response(),
+        },
+    };
+    if payload.expires_days == Some(0) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "Validade deve ser de pelo menos 1 dia",
+        )
+            .into_response();
+    }
+
+    // Grupos vazios, como o padrão da CLI sem --groups.
+    let created = match state.db.create_service_token(
+        &identity.user_id,
+        name,
+        scope,
+        &[],
+        payload.expires_days,
+    ) {
+        Ok(created) => created,
+        Err(_) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao criar token").into_response()
+        }
+    };
+
+    let _ =
+        state
+            .db
+            .audit_service_token_access(&created.id, "POST /api/service-tokens", Some(name));
+
+    (
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "id": created.id,
+            "user_id": identity.user_id,
+            "name": name,
+            "scope": scope.as_str(),
+            "token": created.token,
+            "expires_at": created.expires_at,
+        })),
+    )
+        .into_response()
+}
+
+/// Revoga um token da usuária da sessão; o uso seguinte é `401`
+/// (a verificação recusa revogado). Id de outra usuária é `404`,
+/// como inexistente — a revogação é escopada pelo `user_id` no
+/// banco. A revogação é registrada na auditoria de tokens.
+pub async fn revoke_service_token_handler(
+    State(state): State<AppState>,
+    PeerIp(peer_ip): PeerIp,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    let identity = match admin_identity(&state, peer_ip, &headers) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+
+    match state.db.revoke_service_token(&identity.user_id, &id) {
+        Ok(true) => {
+            let _ = state.db.audit_service_token_access(
+                &id,
+                "DELETE /api/service-tokens",
+                Some(&identity.user_id),
+            );
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "id": id, "revoked": true })),
+            )
+                .into_response()
+        }
+        Ok(false) => (StatusCode::NOT_FOUND, "Token não encontrado").into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao revogar token").into_response(),
+    }
+}
+
+const TOKENS_HTML: &str = r#"<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mocambo — Tokens de serviço</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #8884; padding: .5rem; text-align: left; vertical-align: top; }
+  button { margin-right: .4rem; cursor: pointer; }
+  .muted { opacity: .7; font-size: .9em; }
+  form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: 1rem 0; }
+  form label { display: flex; flex-direction: column; gap: .25rem; font-size: .9em; }
+  #criado { display: none; border: 2px solid #b58900; padding: 1rem; margin: 1rem 0; word-break: break-all; }
+  #criado code { font-size: 1.05em; }
+</style>
+</head>
+<body>
+<h1>Tokens de serviço</h1>
+<p>Tokens (<code>moca_svc_...</code>) são a credencial de máquina do
+teu espaço: clientes WebDAV que não fazem a sessão web da Authelia
+(por exemplo, a unidade mapeada do Windows) usam o token como
+senha. Aqui tu crias, listas e revogas os TEUS tokens — a mesma
+loja da CLI do servidor. <a href="/">Voltar ao cofre</a></p>
+
+<form id="criar">
+  <label>Nome
+    <input id="f-nome" required maxlength="120" placeholder="ex.: windows-casa">
+  </label>
+  <label>Escopo
+    <select id="f-escopo">
+      <option value="read">read (só leitura)</option>
+      <option value="rw">rw (leitura e escrita)</option>
+    </select>
+  </label>
+  <label>Validade (dias)
+    <input id="f-dias" type="number" min="1" placeholder="365">
+  </label>
+  <button type="submit">Criar token</button>
+</form>
+
+<div id="criado">
+  <strong>Token criado — guarde agora: ele não será exibido de novo.</strong>
+  <p><code id="criado-valor"></code></p>
+  <p class="muted">No servidor fica só o hash deste valor. Se perder,
+  revogue e crie outro.</p>
+  <button id="criado-ok" type="button">Já guardei</button>
+</div>
+
+<div id="lista">Carregando...</div>
+
+<script>
+function fmt(s) { return s ? new Date(s * 1000).toLocaleString('pt-BR') : '-'; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+async function carregar() {
+  const res = await fetch('/api/service-tokens');
+  const el = document.getElementById('lista');
+  if (!res.ok) { el.innerHTML = '<p>Falhou ao listar: ' + res.status + '</p>'; return; }
+  const tokens = await res.json();
+  if (!tokens.length) { el.innerHTML = '<p>Nenhum token ainda. Crie o primeiro no formulário acima.</p>'; return; }
+  let html = '<table><tr><th>Nome</th><th>Escopo</th><th>Criado em</th><th>Expira em</th><th>Status</th><th>Ações</th></tr>';
+  for (const t of tokens) {
+    html += '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.scope) + '</td>'
+      + '<td>' + fmt(t.created_at) + '</td><td>' + fmt(t.expires_at) + '</td>'
+      + '<td>' + (t.revoked ? 'revogado' : 'ativo') + '</td><td>'
+      + (t.revoked ? '' : '<button onclick="revogar(\'' + t.id + '\')">Revogar</button>')
+      + '</td></tr>';
+  }
+  el.innerHTML = html + '</table>';
+}
+async function revogar(id) {
+  if (!confirm('Revogar este token? Quem o usa perde o acesso na hora.')) return;
+  const res = await fetch('/api/service-tokens/' + id, { method: 'DELETE' });
+  if (!res.ok) alert('Falhou ao revogar: ' + res.status);
+  carregar();
+}
+document.getElementById('criar').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const dias = document.getElementById('f-dias').value;
+  const corpo = {
+    name: document.getElementById('f-nome').value,
+    scope: document.getElementById('f-escopo').value,
+  };
+  if (dias) corpo.expires_days = Number(dias);
+  const res = await fetch('/api/service-tokens', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo),
+  });
+  if (!res.ok) { alert('Falhou ao criar: ' + res.status + ' ' + (await res.text())); return; }
+  const criado = await res.json();
+  document.getElementById('criado-valor').textContent = criado.token;
+  document.getElementById('criado').style.display = 'block';
+  document.getElementById('f-nome').value = '';
+  carregar();
+};
+document.getElementById('criado-ok').onclick = () => {
+  document.getElementById('criado').style.display = 'none';
+  document.getElementById('criado-valor').textContent = '';
+};
 carregar();
 </script>
 </body>
