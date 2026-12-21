@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'config/app_config.dart';
 import 'models/media_item.dart';
@@ -8,6 +9,7 @@ import 'services/media_scanner.dart';
 import 'services/offload_audit.dart';
 import 'services/offload_manager.dart';
 import 'services/permission_service.dart';
+import 'services/sync_queue_store.dart';
 import 'services/webdav_sync.dart';
 import 'views/gallery_page.dart';
 import 'views/offload_audit_page.dart';
@@ -29,13 +31,14 @@ class MocamboApp extends StatefulWidget {
 class _MocamboAppState extends State<MocamboApp> {
   AppConfig _config = const AppConfig();
   ConfigStore? _configStore;
+  SyncQueueStore? _queueStore;
   late ApiClient _apiClient;
   late WebDavSyncService _webDavSync;
   late OffloadManager _offloadManager;
-  final MediaScanner _mediaScanner = const MediaScanner();
   final List<MediaItem> _items = [];
   int _currentIndex = 0;
   bool _isSyncing = false;
+  bool _isScanning = false;
   String? _syncProgressMessage;
 
   @override
@@ -57,8 +60,29 @@ class _MocamboAppState extends State<MocamboApp> {
         _initServices();
       });
     }
+    // Fila persistida primeiro (#97): o que estava pendente,
+    // falho ou sincronizado reaparece na hora, antes de qualquer
+    // varredura — matar o app não perde a fila.
+    _queueStore = SyncQueueStore(filePath: await AppConfig.defaultQueueFile());
+    final persisted = await _queueStore!.load();
+    if (persisted.isNotEmpty && mounted) {
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(persisted);
+      });
+    }
     await DocumentsProviderBridge.notifyChanged(_config);
     await _handleScanMedia();
+  }
+
+  Future<void> _persistQueue() async {
+    try {
+      await _queueStore?.save(_items);
+    } catch (_) {
+      // Persistir é o que garante a retomada; se o disco falhar,
+      // a fila em memória segue valendo nesta sessão.
+    }
   }
 
   void _initServices() {
@@ -83,7 +107,7 @@ class _MocamboAppState extends State<MocamboApp> {
     await PermissionService.requestStoragePermissions();
 
     final home = Platform.environment['HOME'] ?? '';
-    final candidates = [
+    final candidates = <String>[
       '/storage/emulated/0/DCIM/Camera',
       '/storage/emulated/0/DCIM',
       '/storage/emulated/0/Pictures',
@@ -95,31 +119,34 @@ class _MocamboAppState extends State<MocamboApp> {
       './test_media',
     ];
 
-    final allScanned = <MediaItem>[];
-    for (final dir in candidates) {
-      try {
-        final d = Directory(dir);
-        if (d.existsSync()) {
-          final scanned = await _mediaScanner.scanDirectory(dir);
-          allScanned.addAll(scanned);
-        }
-      } catch (_) {
-        // Ignora diretórios inacessíveis silenciosamente
+    if (mounted) {
+      setState(() => _isScanning = true);
+    }
+    try {
+      // 2. Varredura + hash num isolate separado (#97): rodar
+      // isso na thread de UI era o ANR ao trocar de abas.
+      final scanned = await Isolate.run(
+        () => const MediaScanner().scanAll(candidates),
+      );
+      if (!mounted) return;
+      // 3. Merge sem rebaixar status: item conhecido mantém o
+      // estado persistido (defeito 3 do #97 era o merge que
+      // substituía o item guardado pelo recém-varrido pendente).
+      final merged = SyncQueueStore.mergeScanned(
+        persisted: List.of(_items),
+        scanned: scanned,
+      );
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(merged);
+      });
+      await _persistQueue();
+    } finally {
+      if (mounted) {
+        setState(() => _isScanning = false);
       }
     }
-
-    if (!mounted) return;
-    setState(() {
-      for (final item in allScanned) {
-        final idx = _items.indexWhere((i) => i.id == item.id);
-        if (idx >= 0) {
-          _items[idx] = item;
-        } else {
-          _items.add(item);
-        }
-      }
-      _items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    });
   }
 
   Future<void> _handleSyncWithServer() async {
@@ -172,15 +199,23 @@ class _MocamboAppState extends State<MocamboApp> {
         },
       );
       final offloadResult = await _offloadManager.processOffload(_items);
+      await _persistQueue();
 
       if (!mounted) return;
+      // Falha tem nome e motivo na cara (#97): contador solto
+      // sem causa foi o que escondeu o 409 por um dia inteiro.
+      final failureNote = syncResult.failures.isEmpty
+          ? ''
+          : ' Falha: ${syncResult.failures.first.item.fileName} '
+              '(${syncResult.failures.first.error}).';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Sincronizado: ${syncResult.successfulUploads} enviados (${syncResult.failedUploads} erros). '
+            'Sincronizado: ${syncResult.successfulUploads} enviados (${syncResult.failedUploads} erros).$failureNote '
             'Offload: ${offloadResult.offloadedCount} liberados.',
           ),
-          backgroundColor: Colors.green,
+          backgroundColor:
+              syncResult.failedUploads > 0 ? Colors.red : Colors.green,
         ),
       );
     } catch (e) {
@@ -210,6 +245,7 @@ class _MocamboAppState extends State<MocamboApp> {
 
   Future<void> _toggleFavorite(MediaItem item) async {
     setState(() => item.favorite = !item.favorite);
+    await _persistQueue();
     final relPath = item.originalRelativePath.isNotEmpty
         ? item.originalRelativePath
         : item.fileName;
@@ -217,8 +253,8 @@ class _MocamboAppState extends State<MocamboApp> {
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-              'Favorito salvo localmente; sincroniza quando houver rede.'),
+          content:
+              Text('Favorito salvo localmente; sincroniza quando houver rede.'),
         ),
       );
     }
@@ -254,6 +290,7 @@ class _MocamboAppState extends State<MocamboApp> {
     if (!mounted) return;
     if (ok) {
       setState(() => _items.remove(item));
+      await _persistQueue();
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -323,11 +360,13 @@ class _MocamboAppState extends State<MocamboApp> {
         setState(() => item.syncStatus = SyncStatus.offloaded);
         break;
     }
+    await _persistQueue();
     if (mounted) setState(() {});
   }
 
   Future<void> _handleOffload() async {
     final result = await _offloadManager.processOffload(_items);
+    await _persistQueue();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -346,6 +385,7 @@ class _MocamboAppState extends State<MocamboApp> {
         items: _items,
         config: _config,
         isSyncing: _isSyncing,
+        isScanning: _isScanning,
         syncProgressMessage: _syncProgressMessage,
         onTriggerOffload: _handleOffload,
         onTriggerSync: _handleSyncWithServer,
@@ -376,9 +416,11 @@ class _MocamboAppState extends State<MocamboApp> {
         body: pages[_currentIndex],
         bottomNavigationBar: NavigationBar(
           selectedIndex: _currentIndex,
-          onDestinationSelected: (index) => setState(() => _currentIndex = index),
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.photo_library), label: 'Galeria'),
+            NavigationDestination(
+                icon: Icon(Icons.photo_library), label: 'Galeria'),
             NavigationDestination(icon: Icon(Icons.search), label: 'Busca'),
             NavigationDestination(
                 icon: Icon(Icons.fact_check_outlined), label: 'Auditoria'),

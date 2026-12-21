@@ -67,6 +67,13 @@ class AppConfig {
     // 3. Fallback de diretório de trabalho atual
     return 'config.json';
   }
+
+  /// A fila de sincronização persiste ao lado do config (#97).
+  static Future<String> defaultQueueFile() async {
+    final configFile = await defaultConfigFile();
+    final dir = File(configFile).parent.path;
+    return '$dir/sync_queue.json';
+  }
 }
 
 class ConfigStore {

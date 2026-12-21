@@ -38,6 +38,25 @@ class MediaScanner {
     return 'Outros';
   }
 
+  /// Varre os diretórios candidatos que existirem e junta os
+  /// itens. Pensada pra rodar inteira num isolate separado
+  /// (`Isolate.run` no main): é trabalho pesado de IO + hash e
+  /// NÃO pode rodar na thread de UI (#97, sintoma do ANR).
+  Future<List<MediaItem>> scanAll(List<String> directoryPaths) async {
+    final all = <MediaItem>[];
+    for (final dirPath in directoryPaths) {
+      try {
+        final dir = Directory(dirPath);
+        if (!await dir.exists()) continue;
+        all.addAll(await scanDirectory(dirPath));
+      } catch (_) {
+        // Diretório inacessível não derruba a varredura inteira.
+      }
+    }
+    all.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return all;
+  }
+
   /// Varre um diretório do dispositivo por fotos e vídeos compatíveis.
   Future<List<MediaItem>> scanDirectory(
     String directoryPath, {
@@ -50,7 +69,8 @@ class MediaScanner {
 
     final items = <MediaItem>[];
 
-    await for (final entity in dir.list(recursive: recursive, followLinks: false)) {
+    await for (final entity
+        in dir.list(recursive: recursive, followLinks: false)) {
       if (entity is! File) continue;
 
       final ext = p.extension(entity.path).toLowerCase();
@@ -58,8 +78,11 @@ class MediaScanner {
 
       try {
         final stat = await entity.stat();
-        final bytes = await entity.readAsBytes();
-        final hash = sha256.convert(bytes).toString();
+        // Hash por stream (#97): o arquivo inteiro em memória pra
+        // hashear custava RAM proporcional ao maior vídeo e
+        // segundos de CPU; o digest sai do fluxo de leitura.
+        final digest = await sha256.bind(entity.openRead()).single;
+        final hash = digest.toString();
         final name = p.basename(entity.path);
         final source = detectSource(entity.path);
         final relPath = p.relative(entity.path, from: directoryPath);
