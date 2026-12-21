@@ -137,6 +137,15 @@ test {
     // existir antes de o runtime montar o classpath (ver o bloco
     // de dependências).
     dependsOn('extractAndroidxTestJars')
+    // --add-opens java.base/java.io: o FileDescriptorInterceptor
+    // do Robolectric reflete em java.io.FileDescriptor.fd, e o
+    // JPMS do JDK 17 bloqueia ("module java.base does not opens
+    // java.io to unnamed module"). Foi o que matou o FECHAMENTO
+    // do cenário 1 na sexta rodada da prova no obizero
+    // (tulipa-infra#247): a navegação inteira passou e o
+    // pfd.close() lançou InaccessibleObjectException. Só este
+    // pacote entra: é o único com evidência na pilha atual.
+    jvmArgs '--add-opens', 'java.base/java.io=ALL-UNNAMED'
     systemProperty 'mocambo.baseUrl', System.getProperty('mocambo.baseUrl', '')
     systemProperty 'mocambo.mode', System.getProperty('mocambo.mode', 'healthy')
     testLogging {
