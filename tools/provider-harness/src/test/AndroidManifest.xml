@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifesto de TESTE do harness (#98), apontado pelo @Config do
+  ProviderHarnessTest. Sem ele, o Robolectric não encontra
+  manifesto nenhum ("WARNING: No manifest file found at
+  ./AndroidManifest.xml"), não resolve a declaração do provider
+  e o attachInfo recebe um ProviderInfo null — NPE em
+  DocumentsProvider.attachInfo no
+  Robolectric.buildContentProvider(...).create() (quarta rodada
+  da prova no obizero, tulipa-infra#247).
+
+  Replica o mínimo fiel da declaração do app
+  (mobile/android/app/src/main/AndroidManifest.xml): mesmo
+  provider, mesma authority (in.twolp.mocambo.documents), mesma
+  permissão de guarda e o intent-filter de DOCUMENTS_PROVIDER —
+  só o que esse provider precisa pra existir no ambiente de
+  teste. Nada de Activity nem de applicationName do Flutter:
+  aqui quem sobe é só o provider, direto.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="in.twolp.mocambo">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:label="Mocambo">
+        <provider
+            android:name="in.twolp.mocambo.MocamboDocumentsProvider"
+            android:authorities="in.twolp.mocambo.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

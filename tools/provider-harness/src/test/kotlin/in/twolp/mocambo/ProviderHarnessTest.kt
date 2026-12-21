@@ -36,7 +36,10 @@ import java.security.MessageDigest
  *    falha tem que aparecer no resumo da raiz).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+// O manifest de teste (src/test/AndroidManifest.xml) declara o
+// provider com a authority real; sem ele o Robolectric não
+// resolve a declaração e o attachInfo recebe ProviderInfo null.
+@Config(sdk = [34], manifest = "src/test/AndroidManifest.xml")
 class ProviderHarnessTest {
 
     private fun sha256Hex(bytes: ByteArray): String =
