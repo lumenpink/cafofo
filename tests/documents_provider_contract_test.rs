@@ -65,6 +65,83 @@ fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
 }
 
 #[test]
+fn consultas_respondem_do_snapshot_e_refresh_e_assincrono() {
+    // #98: a consulta do seletor nunca espera rede. O refresh
+    // síncrono bloqueante no caminho da consulta era o defeito;
+    // o contrato (docs/dev/documents-provider.md) pede disparo
+    // assíncrono e falha nomeada no resumo da raiz.
+    let kotlin =
+        read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt");
+    assert!(
+        !kotlin.contains("refresh(false)"),
+        "nenhuma operação do seletor pode chamar refresh síncrono (#98)"
+    );
+    for expected in [
+        // Disparo assíncrono do refresh, fora do caminho da consulta:
+        "requestRefresh",
+        // A falha de refresh vira estado nomeado e visível:
+        "lastRefreshError",
+        "Sem conexão com o servidor",
+    ] {
+        assert!(
+            kotlin.contains(expected),
+            "MocamboDocumentsProvider.kt deve conter {expected} (#98)"
+        );
+    }
+}
+
+#[test]
+fn harness_de_prova_do_provider_versionado_no_repo() {
+    // #98: a prova de verdade do provedor é o harness Robolectric
+    // versionado, compilando o fonte real do app (nada de cópia),
+    // rodando por um comando só (tools/provider-harness/run.sh).
+    for path in [
+        "tools/provider-harness/settings.gradle",
+        "tools/provider-harness/build.gradle",
+        "tools/provider-harness/gradlew",
+        "tools/provider-harness/gradle/wrapper/gradle-wrapper.properties",
+        "tools/provider-harness/gradle/wrapper/gradle-wrapper.jar",
+        "tools/provider-harness/run.sh",
+        "tools/provider-harness/src/main/java/in/twolp/mocambo/R.java",
+        "tools/provider-harness/src/test/kotlin/in/twolp/mocambo/ProviderHarnessTest.kt",
+    ] {
+        assert!(
+            Path::new(path).exists(),
+            "{path} deve existir (harness versionado, #98)"
+        );
+    }
+    let build = read("tools/provider-harness/build.gradle");
+    assert!(
+        build.contains("MocamboDocumentsProvider.kt"),
+        "o harness compila o MocamboDocumentsProvider.kt real do app"
+    );
+    assert!(
+        build.contains("robolectric"),
+        "o harness exercita o provedor via Robolectric"
+    );
+    assert!(
+        !build.contains("/home/"),
+        "o harness não pode carregar caminho absoluto de uma máquina"
+    );
+    assert!(
+        !Path::new(
+            "tools/provider-harness/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt"
+        )
+        .exists(),
+        "o harness não pode carregar cópia do provedor: a fonte única é a do app"
+    );
+    let run = read("tools/provider-harness/run.sh");
+    assert!(
+        run.contains("gradlew"),
+        "run.sh roda o harness pelo Gradle wrapper"
+    );
+    assert!(
+        run.contains("mocambo.mode"),
+        "run.sh exercita os cenários (modos) do harness"
+    );
+}
+
+#[test]
 fn ponte_flutter_avisa_mudanca_pelo_canal() {
     let dart = read("mobile/lib/services/documents_provider.dart");
     assert!(dart.contains("in.twolp.mocambo/documents"));
