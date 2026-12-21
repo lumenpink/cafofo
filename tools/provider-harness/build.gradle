@@ -41,6 +41,16 @@ tasks.named('compileJava') {
     dependsOn('syncProviderSource')
 }
 
+// AARs da pilha de teste cujo classes.jar o runtime precisa ler
+// (o porquê está no bloco de dependências, junto da declaração).
+// Quem resolve esta configuração é só a tarefa de extração; o
+// arquivo .aar em si nunca entra em classpath nenhum.
+configurations {
+    androidxTestAar
+}
+
+def androidxTestJarDir = layout.buildDirectory.dir('extracted/androidx-test')
+
 dependencies {
     compileOnly 'org.robolectric:android-all:14-robolectric-10818077'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib'
@@ -53,6 +63,51 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'org.jetbrains.kotlin:kotlin-stdlib'
+    // AAR não é jar — e foi isso que matou a terceira rodada da
+    // prova no obizero (tulipa-infra#247): a descoberta passou, o
+    // cenário 1 iniciou e a inicialização do Robolectric morreu
+    // com NoClassDefFoundError de
+    // androidx.test.platform.app.InstrumentationRegistry. A classe
+    // existe e já estava no grafo: ela mora no classes.jar ANINHADO
+    // do androidx.test:monitor:1.7.2, dependência compile do
+    // próprio robolectric (e do shadows-framework) declarada como
+    // <type>aar</type>. O monitor é AAR-only (não há jar
+    // publicado), então o que pousa no classpath de runtime da JVM
+    // é o arquivo .aar — e a JVM não lê o classes.jar dentro dele.
+    // Declarar 'androidx.test:monitor' como testImplementation
+    // pelo nome repetiria a mesma forma e o mesmo erro. A forma
+    // que o runtime lê é o JAR extraído do AAR, e é isso que entra
+    // abaixo (extração na tarefa extractAndroidxTestJars). A pilha
+    // do robolectric 4.14.1 tem dois AARs (conferidos nos POMs de
+    // todos os módulos): o monitor (compile; é dele a classe
+    // nomeada, usada por AndroidTestEnvironment e
+    // RoboMonitoringInstrumentation) e o
+    // espresso-idling-resource (runtime; referenciado pelo
+    // LocalUiController do núcleo). Os dois entram pela mesma
+    // extração, pra família fechar de uma vez em vez de uma classe
+    // por rodada. O @aar corta as transitivas do módulo (o POM do
+    // robolectric já excluía todas as do monitor). E
+    // androidx.test.ext:junit NÃO entra: nada no harness usa
+    // AndroidJUnit4/ext — o runner é o RobolectricTestRunner
+    // direto, a pilha não pede.
+    androidxTestAar 'androidx.test:monitor:1.7.2@aar'
+    androidxTestAar 'androidx.test.espresso:espresso-idling-resource:3.6.1@aar'
+    testImplementation fileTree(androidxTestJarDir) { include '*.jar' }
+}
+
+// Extrai o classes.jar de cada AAR da pilha de teste pra área de
+// build, renomeado pelo artefato de origem. Mesmo idioma do
+// syncProviderSource: o build se basta, sem nada pré-extraído na
+// máquina. O :test depende desta tarefa (ver o bloco test), e o
+// fileTree acima é avaliado na execução, com os jars já extraídos.
+tasks.register('extractAndroidxTestJars', Copy) {
+    configurations.androidxTestAar.files.each { aar ->
+        from(zipTree(aar)) {
+            include 'classes.jar'
+            rename('classes.jar', aar.name.replace('.aar', '-classes.jar'))
+        }
+    }
+    into(androidxTestJarDir)
 }
 
 java {
@@ -78,6 +133,10 @@ kotlin {
 }
 
 test {
+    // Os classes.jar extraídos dos AARs da pilha de teste têm que
+    // existir antes de o runtime montar o classpath (ver o bloco
+    // de dependências).
+    dependsOn('extractAndroidxTestJars')
     systemProperty 'mocambo.baseUrl', System.getProperty('mocambo.baseUrl', '')
     systemProperty 'mocambo.mode', System.getProperty('mocambo.mode', 'healthy')
     testLogging {
