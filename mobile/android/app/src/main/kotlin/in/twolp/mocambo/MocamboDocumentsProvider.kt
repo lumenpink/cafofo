@@ -23,6 +23,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Mocambo no app de arquivos e no seletor padrão do Android
@@ -34,6 +35,10 @@ import java.util.concurrent.Executors
  * Flutter), então ele fala HTTP direto com o servidor e lê o
  * mesmo `config.json` que o app persiste. O canal de plataforma
  * só avisa mudança; não é caminho de dados.
+ *
+ * Consulta responde do snapshot local, sem esperar rede, e o
+ * refresh é assíncrono, fora do caminho da consulta — contrato
+ * em docs/dev/documents-provider.md (#98).
  */
 class MocamboDocumentsProvider : DocumentsProvider() {
 
@@ -102,10 +107,23 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     @Volatile
     private var lastManifestFetchMs: Long = 0
 
+    // Última falha de refresh, nomeada (#98): vira o resumo da
+    // raiz, pra falha nunca ser silêncio. null = refresh bom
+    // (ou nenhum ainda).
+    @Volatile
+    private var lastRefreshError: String? = null
+
+    // Voo único do refresh assíncrono: com um já rodando,
+    // consulta nenhuma agenda outro.
+    private val refreshRunning = AtomicBoolean(false)
+
     override fun onCreate(): Boolean {
         loadState()
         handlerThread = HandlerThread("mocambo-documents").apply { start() }
         handler = Handler(handlerThread!!.looper)
+        // Aquece o snapshot em segundo plano; quem consultar
+        // recebe o que já existe, sem esperar rede (#98).
+        requestRefresh()
         return true
     }
 
@@ -280,22 +298,60 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     }
 
     /**
+     * Dispara o refresh em segundo plano e volta na hora (#98):
+     * consulta do seletor nunca espera rede. Dentro do TTL ou com
+     * um refresh já em voo, não agenda outro.
+     */
+    private fun requestRefresh() {
+        val now = System.currentTimeMillis()
+        if (now - lastManifestFetchMs < MANIFEST_TTL_MS) return
+        if (!refreshRunning.compareAndSet(false, true)) return
+        executor.execute {
+            try {
+                refresh(false)
+            } finally {
+                refreshRunning.set(false)
+            }
+        }
+    }
+
+    /** Nomeia a falha do refresh e acorda o seletor se ela mudou. */
+    private fun failRefresh(detail: String) {
+        if (lastRefreshError != detail) {
+            lastRefreshError = detail
+            notifyChanged(null)
+        }
+    }
+
+    /**
      * Busca manifesto (com TTL), aplica tombstones, agenda cache
-     * integral das fixadas e sobe pendências. Sem rede: segue com
-     * o snapshot — offline é caminho normal.
+     * integral das fixadas e sobe pendências. Roda SÓ na thread do
+     * executor, via requestRefresh — nunca no caminho de uma
+     * consulta (#98). Sem rede: segue com o snapshot — offline é
+     * caminho normal — mas a falha fica nomeada em lastRefreshError
+     * e aparece no resumo da raiz; silêncio, nunca.
      */
     private fun refresh(force: Boolean) {
         synchronized(lock) {
             val now = System.currentTimeMillis()
             if (!force && now - lastManifestFetchMs < MANIFEST_TTL_MS) return
             lastManifestFetchMs = now
-            val config = serverConfig() ?: return
+            val config = serverConfig()
+            if (config == null) {
+                failRefresh("servidor não configurado no app")
+                return
+            }
             try {
                 val (status, bytes) = http(
                     config, "GET",
                     "${config.baseUrl}/api/sync/manifest?device_id=$DEVICE_ID"
                 )
-                if (status !in 200..299) return
+                if (status !in 200..299) {
+                    failRefresh(
+                        "o servidor respondeu HTTP $status ao buscar o manifesto"
+                    )
+                    return
+                }
                 val manifest = JSONObject(String(bytes, Charsets.UTF_8))
                 applyManifest(manifest)
                 val tombstones = mutableListOf<String>()
@@ -323,13 +379,18 @@ class MocamboDocumentsProvider : DocumentsProvider() {
                     )
                 }
                 saveState(manifest)
-            } catch (_: Exception) {
-                return // offline: snapshot e cache seguem valendo
+            } catch (e: Exception) {
+                failRefresh(e.message ?: e.javaClass.simpleName)
+                return
             }
+            lastRefreshError = null
             executor.execute {
                 downloadPinned()
                 uploadPending()
             }
+            // Manifesto novo no snapshot: acorda o seletor pra ele
+            // consultar de novo e enxergar a árvore atualizada.
+            notifyChanged(null)
         }
     }
 
@@ -523,15 +584,23 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     // ---------- DocumentsProvider ----------
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
+        requestRefresh()
         val cursor = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
         val configured = serverConfig() != null
+        val error = lastRefreshError
         val row = cursor.newRow()
         row.add(DocumentsContract.Root.COLUMN_ROOT_ID, ROOT_ID)
         row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ROOT_DOC_ID)
         row.add(DocumentsContract.Root.COLUMN_TITLE, "Mocambo")
         row.add(
             DocumentsContract.Root.COLUMN_SUMMARY,
-            if (configured) "Depósito Mocambo" else "Configure o servidor no app Mocambo"
+            when {
+                !configured -> "Configure o servidor no app Mocambo"
+                // Falha de refresh é estado visível (#98): o resumo
+                // da raiz nomeia o problema, nunca silêncio.
+                error != null -> "Sem conexão com o servidor: $error"
+                else -> "Depósito Mocambo"
+            }
         )
         row.add(
             DocumentsContract.Root.COLUMN_FLAGS,
@@ -544,7 +613,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        refresh(false)
+        requestRefresh()
         if (!exists(documentId)) {
             throw FileNotFoundException("documento não encontrado: $documentId")
         }
@@ -558,7 +627,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?
     ): Cursor {
-        refresh(false)
+        requestRefresh()
         val parent = if (parentDocumentId == ROOT_DOC_ID) "" else parentDocumentId
         if (parent.isNotEmpty() && !dirs().contains(parent)) {
             throw FileNotFoundException("pasta não encontrada: $parentDocumentId")
@@ -585,7 +654,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         mode: String,
         signal: CancellationSignal?
     ): ParcelFileDescriptor {
-        refresh(false)
+        requestRefresh()
         if (documentId == ROOT_DOC_ID || dirs().contains(documentId)) {
             throw FileNotFoundException("pasta não abre como arquivo: $documentId")
         }
@@ -666,7 +735,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         mimeType: String,
         displayName: String
     ): String {
-        refresh(false)
+        requestRefresh()
         val parent = if (parentDocumentId == ROOT_DOC_ID) "" else parentDocumentId
         if (parent.isNotEmpty() && !dirs().contains(parent)) {
             throw FileNotFoundException("pasta não encontrada: $parentDocumentId")
@@ -702,7 +771,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
-        refresh(false)
+        requestRefresh()
         if (documentId == ROOT_DOC_ID) {
             throw UnsupportedOperationException("a raiz não apaga")
         }
@@ -747,7 +816,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
-        refresh(false)
+        requestRefresh()
         if (documentId == ROOT_DOC_ID || dirs().contains(documentId)) {
             throw UnsupportedOperationException(
                 "renomear pasta pelo seletor fica para fatia seguinte"
