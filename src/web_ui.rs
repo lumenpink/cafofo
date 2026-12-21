@@ -854,14 +854,12 @@ fn admin_identity(
     state: &AppState,
     peer_ip: IpAddr,
     headers: &HeaderMap,
-) -> Result<RequestIdentity, Response> {
+) -> Result<RequestIdentity, Box<Response>> {
     let identity = match extract_identity(&state.config, &state.db, peer_ip, headers) {
         Ok(id) => id,
-        Err(err) => return Err(err.into_http_response()),
+        Err(err) => return Err(Box::new(err.into_http_response())),
     };
-    if let Err(resp) = ensure_not_service_token(&identity) {
-        return Err(*resp);
-    }
+    ensure_not_service_token(&identity)?;
     Ok(identity)
 }
 
@@ -884,15 +882,11 @@ pub async fn list_service_tokens_handler(
 ) -> Response {
     let identity = match admin_identity(&state, peer_ip, &headers) {
         Ok(id) => id,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     match state.db.list_service_tokens(&identity.user_id) {
         Ok(tokens) => (StatusCode::OK, Json(tokens)).into_response(),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Erro ao listar tokens",
-        )
-            .into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao listar tokens").into_response(),
     }
 }
 
@@ -914,7 +908,7 @@ pub async fn create_service_token_handler(
 ) -> Response {
     let identity = match admin_identity(&state, peer_ip, &headers) {
         Ok(id) => id,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
 
     let name = payload.name.trim();
@@ -946,17 +940,14 @@ pub async fn create_service_token_handler(
     ) {
         Ok(created) => created,
         Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Erro ao criar token",
-            )
-                .into_response()
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao criar token").into_response()
         }
     };
 
-    let _ = state
-        .db
-        .audit_service_token_access(&created.id, "POST /api/service-tokens", Some(name));
+    let _ =
+        state
+            .db
+            .audit_service_token_access(&created.id, "POST /api/service-tokens", Some(name));
 
     (
         StatusCode::CREATED,
@@ -984,7 +975,7 @@ pub async fn revoke_service_token_handler(
 ) -> Response {
     let identity = match admin_identity(&state, peer_ip, &headers) {
         Ok(id) => id,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
 
     match state.db.revoke_service_token(&identity.user_id, &id) {
@@ -1001,11 +992,7 @@ pub async fn revoke_service_token_handler(
                 .into_response()
         }
         Ok(false) => (StatusCode::NOT_FOUND, "Token não encontrado").into_response(),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Erro ao revogar token",
-        )
-            .into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Erro ao revogar token").into_response(),
     }
 }
 

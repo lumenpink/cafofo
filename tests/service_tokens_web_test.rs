@@ -16,7 +16,6 @@ use tower::ServiceExt;
 
 struct Fixture {
     _dir: TempDir,
-    config: Config,
     db: Database,
     app: axum::Router,
 }
@@ -25,13 +24,8 @@ async fn fixture() -> Fixture {
     let dir = TempDir::new().unwrap();
     let config = Config::new_for_test(dir.path());
     let db = Database::init(&config.db_path).unwrap();
-    let app = create_app(config.clone(), db.clone()).await.unwrap();
-    Fixture {
-        _dir: dir,
-        config,
-        db,
-        app,
-    }
+    let app = create_app(config, db.clone()).await.unwrap();
+    Fixture { _dir: dir, db, app }
 }
 
 async fn body_json(res: axum::response::Response) -> Value {
@@ -76,7 +70,10 @@ async fn test_tokens_page_served_with_form_and_single_display_warning() {
         .unwrap();
     let html = String::from_utf8_lossy(&body);
     assert!(html.contains("Tokens de serviço"), "página sem o título");
-    assert!(html.contains("/api/service-tokens"), "página não fala com a API de tokens");
+    assert!(
+        html.contains("/api/service-tokens"),
+        "página não fala com a API de tokens"
+    );
     assert!(
         html.contains("não será exibido de novo"),
         "página sem o aviso de exibição única"
@@ -93,7 +90,10 @@ async fn test_tokens_page_served_with_form_and_single_display_warning() {
         .await
         .unwrap();
     let home = String::from_utf8_lossy(&body);
-    assert!(home.contains("href=\"/tokens\""), "home sem link pros tokens");
+    assert!(
+        home.contains("href=\"/tokens\""),
+        "home sem link pros tokens"
+    );
 }
 
 #[tokio::test]
@@ -103,13 +103,7 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     // Token semeado direto no banco (o mesmo gesto da CLI).
     let seed = fx
         .db
-        .create_service_token(
-            "lumen",
-            "semente-cli",
-            ServiceTokenScope::Read,
-            &[],
-            None,
-        )
+        .create_service_token("lumen", "semente-cli", ServiceTokenScope::Read, &[], None)
         .unwrap();
 
     // Criar pela web.
@@ -124,7 +118,10 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::CREATED);
     let created = body_json(res).await;
-    let raw = created["token"].as_str().expect("token em claro na criação").to_string();
+    let raw = created["token"]
+        .as_str()
+        .expect("token em claro na criação")
+        .to_string();
     assert!(raw.starts_with("moca_svc_"), "token fora do formato: {raw}");
     let id = created["id"].as_str().expect("id na criação").to_string();
     assert_eq!(created["scope"], "rw");
@@ -148,13 +145,19 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     let list = body_json(res).await;
     let items = list.as_array().expect("lista é um array");
     let names: Vec<&str> = items.iter().filter_map(|t| t["name"].as_str()).collect();
-    assert!(names.contains(&"web-rw"), "lista sem o token web: {names:?}");
+    assert!(
+        names.contains(&"web-rw"),
+        "lista sem o token web: {names:?}"
+    );
     assert!(
         names.contains(&"semente-cli"),
         "lista sem o token da CLI (loja única): {names:?}"
     );
     let serialized = list.to_string();
-    assert!(!serialized.contains(&raw), "listagem vazou o token em claro");
+    assert!(
+        !serialized.contains(&raw),
+        "listagem vazou o token em claro"
+    );
     assert!(
         !serialized.contains(&seed.token),
         "listagem vazou o token da CLI em claro"
@@ -170,7 +173,9 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     // Auditoria da criação registrada no trilho existente.
     let audit = fx.db.list_service_token_audit(&id).unwrap();
     assert!(
-        audit.iter().any(|e| e.route.contains("POST /api/service-tokens")),
+        audit
+            .iter()
+            .any(|e| e.route.contains("POST /api/service-tokens")),
         "criação web sem auditoria: {audit:?}"
     );
 
@@ -193,7 +198,10 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         "token revogado pela web ainda verifica"
     );
     let infos = fx.db.list_service_tokens("lumen").unwrap();
-    let info = infos.iter().find(|t| t.id == id).expect("token na lista do banco");
+    let info = infos
+        .iter()
+        .find(|t| t.id == id)
+        .expect("token na lista do banco");
     assert!(info.revoked, "banco não marcou revogado");
 
     // Auditoria da revogação.
@@ -250,13 +258,7 @@ async fn test_admin_routes_refuse_service_token_identity() {
     let fx = fixture().await;
     let seed = fx
         .db
-        .create_service_token(
-            "lumen",
-            "porteiro",
-            ServiceTokenScope::Rw,
-            &[],
-            None,
-        )
+        .create_service_token("lumen", "porteiro", ServiceTokenScope::Rw, &[], None)
         .unwrap();
     let bearer = format!("Bearer {}", seed.token);
 
@@ -275,7 +277,12 @@ async fn test_admin_routes_refuse_service_token_identity() {
         } else {
             Body::empty()
         };
-        let res = fx.app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+        let res = fx
+            .app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
         assert_eq!(
             res.status(),
             StatusCode::FORBIDDEN,
@@ -294,13 +301,7 @@ async fn test_tokens_are_scoped_to_the_session_user() {
     let fx = fixture().await;
     let dela = fx
         .db
-        .create_service_token(
-            "lumen",
-            "da-lumen",
-            ServiceTokenScope::Rw,
-            &[],
-            None,
-        )
+        .create_service_token("lumen", "da-lumen", ServiceTokenScope::Rw, &[], None)
         .unwrap();
 
     // Maria não vê os tokens da Lumen.
