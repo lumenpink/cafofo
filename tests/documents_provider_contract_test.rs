@@ -64,18 +64,52 @@ fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
     }
 }
 
+/// Corpo de um método do provedor: da assinatura até o próximo
+/// método (override ou private) da classe.
+fn method_body(source: &str, method: &str) -> String {
+    let start = source
+        .find(&format!("fun {method}("))
+        .unwrap_or_else(|| panic!("método {method} deve existir no provedor"));
+    let rest = &source[start..];
+    let mut end = rest.len();
+    for marker in ["\n    override fun ", "\n    private fun "] {
+        if let Some(pos) = rest[1..].find(marker) {
+            end = end.min(pos + 1);
+        }
+    }
+    rest[..end].to_string()
+}
+
 #[test]
 fn consultas_respondem_do_snapshot_e_refresh_e_assincrono() {
     // #98: a consulta do seletor nunca espera rede. O refresh
     // síncrono bloqueante no caminho da consulta era o defeito;
     // o contrato (docs/dev/documents-provider.md) pede disparo
-    // assíncrono e falha nomeada no resumo da raiz.
+    // assíncrono e falha nomeada no resumo da raiz. A proibição
+    // é por operação: nenhuma chama refresh direto — quem roda o
+    // refresh é o requestRefresh, na thread do executor.
     let kotlin =
         read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt");
-    assert!(
-        !kotlin.contains("refresh(false)"),
-        "nenhuma operação do seletor pode chamar refresh síncrono (#98)"
-    );
+    for method in [
+        "queryRoots",
+        "queryDocument",
+        "queryChildDocuments",
+        "openDocument",
+        "createDocument",
+        "deleteDocument",
+        "renameDocument",
+    ] {
+        let body = method_body(&kotlin, method);
+        assert!(
+            !body.contains("refresh("),
+            "{method} não pode chamar refresh direto: consulta responde \
+             do snapshot e só dispara o refresh assíncrono (#98)"
+        );
+        assert!(
+            body.contains("requestRefresh()"),
+            "{method} deve disparar o refresh assíncrono via requestRefresh (#98)"
+        );
+    }
     for expected in [
         // Disparo assíncrono do refresh, fora do caminho da consulta:
         "requestRefresh",
