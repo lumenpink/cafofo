@@ -85,13 +85,66 @@ sem troca.**
   (OIDC via Authelia) já na v1**, com a peça nova no
   servidor que isso exige: hoje o Mocambo só confia nos
   cabeçalhos do proxy (Remote-User) e em tokens de serviço.
-  O mecanismo exato — fluxo OIDC contra a Authelia com
-  validação no servidor, ou troca de um código emitido na
-  sessão web autenticada por uma credencial do cliente —
-  **não está chutado neste desenho**: verificá-lo contra a
-  Authelia real e o código é a tarefa do primeiro ticket
-  de implementação proposto, e a escolha (com os recusados)
-  volta pra este documento.
+- **Mecanismo verificado e escolhido (#114, 2026-12-22):
+  fluxo OIDC authorization code + PKCE S256 contra a
+  Authelia (RFC 8252).** O cliente abre o navegador do
+  sistema, a Authelia autentica e consente, e o código
+  volta por redirect pra loopback (`127.0.0.1`) no
+  desktop — no Android, o mesmo desenho com app link. A
+  credencial de API é o **access token**; a credencial
+  durável é o **refresh token** (escopo `offline_access`),
+  guardada no cofre do sistema operacional, com rotação
+  a cada uso e revogação no endpoint de revogação.
+  Evidência: a Authelia de produção (configuração
+  versionada no tulipa-infra) já é provedora OIDC —
+  `identity_providers.oidc` com JWKS e um cliente em
+  produção (`homeassistant`, authorization code). Falta
+  só registrar o cliente `mocambo` nela: a mudança é do
+  tulipa-infra e está proposta no laudo do #114.
+- Fatos medidos no protótipo do #114 (Authelia 4.39.28,
+  instância local com a mesma forma de configuração,
+  9/9 passos verdes): o discovery só aceita PKCE S256;
+  o código sai pro redirect de loopback com o `state`
+  íntegro; verifier errado toma 400 e o certo, 200 (o
+  PKCE vincula o código a quem começou o fluxo); o
+  **id_token valida via JWKS** (assinatura, `iss`,
+  `aud`, `exp`, `nonce`), mas **não** carrega
+  `preferred_username` nem `groups`, e o `sub` é um UUID
+  opaco — o id_token prova o login pro próprio cliente e
+  não serve de credencial de API; o **access token é
+  opaco** (não é JWT), então quem valida é o endpoint
+  **userinfo**, que devolve `preferred_username` (o
+  `user_id` do Mocambo, conferido pelo `is_valid_username`
+  de hoje) e `groups`. Refresh renova sem novo login, e
+  o refresh revogado não renova mais.
+- Encaixe no servidor (insumo do #115): terceira via no
+  `extract_identity` — um Bearer que não é `moca_svc_`
+  vai ao userinfo da Authelia (cache curto amarrado ao
+  token, com o trade-off registrado: revogação vale no
+  próximo ciclo do cache) e vira `RequestIdentity` com
+  `service_token: None` — identidade de **pessoa**, que
+  passa no `ensure_not_service_token`. As duas vias de
+  hoje (token de serviço e Remote-User) não afrouxam.
+- Recusados nesta verificação: **(b) a troca de código
+  emitido na sessão web** — reinventa o authorization
+  code uma camada acima, sem discovery, sem JWKS e sem
+  bibliotecas padrão; a credencial emitida ou é um token
+  de serviço (login de pessoa virando identidade de
+  máquina, esbarrando no `ensure_not_service_token` e
+  misturando as duas metades do padrão da casa) ou um
+  segundo sistema de credenciais sob medida pra desenhar,
+  auditar e revogar; e o cliente continuaria precisando
+  dirigir o navegador até a web do Mocambo atrás do
+  proxy. **O id_token como credencial de API** —
+  anti-padrão (a audiência é o cliente, a vida é curta)
+  e factualmente insuficiente (sem username nem grupos,
+  `sub` opaco não mapeia pro `user_id`). **A introspecção
+  como validação do access token** — exigiria um registro
+  confidencial separado pro servidor; o userinfo valida
+  com o próprio token apresentado. **O device code flow**
+  (a Authelia também o expõe) — é pra aparelho sem
+  navegador; cliente do Mocambo ou tem navegador, ou é
+  headless com token.
 - **CLI headless**: sem navegador, a credencial é o **token
   gerado na interface do serviço, com ACL** — o modelo do
   #110 (escopo por token, loja única com a CLI do servidor,
@@ -220,6 +273,8 @@ cada aceite é esboço, a refinar na criação do ticket.
    mecanismo escolhido com evidência (protótipo mínimo de
    ponta a ponta contra a Authelia de verdade), recusados
    registrados, e a escolha escrita de volta neste documento.
+   **Feito no #114**: escolhido o authorization code + PKCE
+   com validação no servidor via userinfo — ver a seção 4.
 2. **Servidor: peça de autenticação do cliente.** A rota e o
    fluxo que emitem e validam a credencial do cliente a
    partir do login web, com auditoria, convivendo com
