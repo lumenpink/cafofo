@@ -326,6 +326,80 @@ async fn test_legacy_tokens_migrate_on_init() {
 }
 
 #[tokio::test]
+async fn test_listed_info_maps_scope_and_groups_faithfully() {
+    // ph7 do #125: a mutação trocou `==` por `!=` nas duas
+    // comparações de `para_info` (src/tokens.rs) e nenhum teste
+    // percebeu — a listagem não tinha os campos conferidos. Este
+    // teste fixa os dois lados: escopo read lista como Read e rw
+    // como Rw; restrição que não é do tipo grupo NÃO entra na
+    // lista de grupos da CLI.
+    use cara_cracha::tokens::{Restricao, TipoRestricao};
+
+    let temp = TempDir::new().unwrap();
+    let config = Config::new_for_test(temp.path());
+    let db = Database::init(&config.db_path).unwrap();
+
+    db.create_service_token("blau", "so-le", ServiceTokenScope::Read, &[], None)
+        .unwrap();
+    db.create_service_token(
+        "blau",
+        "le-e-escreve",
+        ServiceTokenScope::Rw,
+        &["leitoras".to_string()],
+        None,
+    )
+    .unwrap();
+
+    let listed = db.list_service_tokens("blau").unwrap();
+    let por_nome = |nome: &str| {
+        listed
+            .iter()
+            .find(|t| t.name == nome)
+            .unwrap_or_else(|| panic!("token {nome} na listagem: {listed:?}"))
+    };
+    assert_eq!(por_nome("so-le").scope, ServiceTokenScope::Read);
+    assert_eq!(por_nome("le-e-escreve").scope, ServiceTokenScope::Rw);
+    assert_eq!(
+        por_nome("le-e-escreve").groups,
+        vec!["leitoras".to_string()]
+    );
+
+    // O filtro de grupos de `para_info`, direto no tradutor: o
+    // catálogo do Mocambo só aceita restrição do tipo grupo, então
+    // um token com restrição de recurso não nasce pelo serviço —
+    // mas se um dia a loja tiver um (outra origem, catálogo
+    // ampliado), ele não pode vazar pra lista de grupos da CLI.
+    use cara_cracha::tokens::InfoToken;
+    let info = InfoToken {
+        id: "abc".to_string(),
+        dona: "blau".to_string(),
+        nome: "com-recurso".to_string(),
+        escopos: vec!["read".to_string()],
+        restricoes: vec![
+            Restricao {
+                tipo: TipoRestricao::Grupo,
+                valor: "editoras".to_string(),
+            },
+            Restricao {
+                tipo: TipoRestricao::Recurso,
+                valor: "pasta/protegida".to_string(),
+            },
+        ],
+        criado_em: 1,
+        expira_em: 2,
+        ultimo_uso: None,
+        revogado: false,
+    };
+    let traduzido = mocambo::tokens::para_info(&info);
+    assert_eq!(traduzido.scope, ServiceTokenScope::Read);
+    assert_eq!(
+        traduzido.groups,
+        vec!["editoras".to_string()],
+        "restrição de recurso não é grupo"
+    );
+}
+
+#[tokio::test]
 async fn test_search_with_service_token_respects_scope() {
     let fx = fixture().await;
 
