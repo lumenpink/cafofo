@@ -1,0 +1,8 @@
+src/api/mod.rs:74:5: replace router -> Router with Default::default()
+src/auth.rs:151:5: replace audit_service_token with ()
+src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with None
+src/db/mod.rs:1498:13: delete match arm Ok(Verificacao::Valido(verificado)) in Database::verify_service_token
+src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![])
+src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(true)
+src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(false)
+src/db/mod.rs:1540:9: replace Database::registrar_acesso_service_token -> Result<(), rusqlite::Error> with Ok(())

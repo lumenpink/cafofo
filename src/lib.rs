@@ -12,6 +12,7 @@ pub mod pipelines;
 pub mod s3;
 pub mod service_tokens;
 pub mod sync;
+pub mod tokens;
 pub mod tombstones;
 pub mod updater;
 pub mod user_config;

@@ -1,8 +1,11 @@
-// Contrato da administração web de tokens de serviço (#110,
-// docs/dev/tokens-de-servico-web.md): página /tokens e rotas
-// /api/service-tokens reusando a MESMA loja da CLI, exibição única
-// do token em claro, escopo por usuária, recusa de identidade de
-// token de serviço e auditoria das ações de administração.
+// Contrato da administração web de tokens de serviço pós-#125
+// (docs/dev/tokens-de-servico-web.md): as rotas e a página são as
+// da crate cara-cracha (módulo tokens) sobre a MESMA loja da CLI,
+// nas formas do contrato comum (nome/escopos/validade_dias),
+// exibição única do token em claro, escopo por usuária, recusa de
+// identidade de token de serviço, catálogo conferido contra os
+// escopos reais e guarda de proxy confiável sobre os cabeçalhos
+// Remote-*.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -11,6 +14,7 @@ use mocambo::config::Config;
 use mocambo::db::Database;
 use mocambo::service_tokens::{hash_token, ServiceTokenScope};
 use serde_json::Value;
+use std::net::SocketAddr;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -78,6 +82,11 @@ async fn test_tokens_page_served_with_form_and_single_display_warning() {
         html.contains("não será exibido de novo"),
         "página sem o aviso de exibição única"
     );
+    // As opções de escopo nascem do catálogo do Mocambo.
+    assert!(
+        html.contains("value=\"read\"") && html.contains("value=\"rw\""),
+        "página sem os escopos do catálogo"
+    );
 
     // A página principal linka a de tokens, ao lado da de conflitos.
     let res = fx
@@ -106,13 +115,13 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         .create_service_token("lumen", "semente-cli", ServiceTokenScope::Read, &[], None)
         .unwrap();
 
-    // Criar pela web.
+    // Criar pela web, na forma do contrato comum.
     let res = fx
         .app
         .clone()
         .oneshot(create_req(
             "lumen",
-            serde_json::json!({"name": "web-rw", "scope": "rw"}),
+            serde_json::json!({"nome": "web-rw", "escopos": ["rw"], "validade_dias": 30}),
         ))
         .await
         .unwrap();
@@ -124,7 +133,8 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         .to_string();
     assert!(raw.starts_with("moca_svc_"), "token fora do formato: {raw}");
     let id = created["id"].as_str().expect("id na criação").to_string();
-    assert_eq!(created["scope"], "rw");
+    assert_eq!(created["escopos"], serde_json::json!(["rw"]));
+    assert_eq!(created["dona"], "lumen");
 
     // O token criado verifica (a loja é a mesma da CLI).
     let verified = fx
@@ -133,6 +143,7 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         .expect("token web deve verificar no banco");
     assert_eq!(verified.user_id, "lumen");
     assert_eq!(verified.id, id);
+    assert_eq!(verified.scope, ServiceTokenScope::Rw);
 
     // Listar pela web: os dois tokens, só metadados.
     let res = fx
@@ -144,7 +155,7 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     assert_eq!(res.status(), StatusCode::OK);
     let list = body_json(res).await;
     let items = list.as_array().expect("lista é um array");
-    let names: Vec<&str> = items.iter().filter_map(|t| t["name"].as_str()).collect();
+    let names: Vec<&str> = items.iter().filter_map(|t| t["nome"].as_str()).collect();
     assert!(
         names.contains(&"web-rw"),
         "lista sem o token web: {names:?}"
@@ -215,42 +226,107 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
 }
 
 #[tokio::test]
-async fn test_create_defaults_and_validation() {
+async fn test_create_validation_and_teto() {
     let fx = fixture().await;
 
-    // Sem scope/validade: padrão da CLI (read, 365 dias).
-    let res = fx
-        .app
-        .clone()
-        .oneshot(create_req("lumen", serde_json::json!({"name": "padrao"})))
-        .await
-        .unwrap();
-    assert_eq!(res.status(), StatusCode::CREATED);
-    let created = body_json(res).await;
-    assert_eq!(created["scope"], "read");
-    let infos = fx.db.list_service_tokens("lumen").unwrap();
-    let info = &infos[0];
-    let days = (info.expires_at - info.created_at) / 86_400;
-    assert_eq!(days, 365, "validade padrão diferente de 365 dias");
-
-    // Nome vazio é 400; escopo desconhecido é 400.
-    let res = fx
-        .app
-        .clone()
-        .oneshot(create_req("lumen", serde_json::json!({"name": "  "})))
-        .await
-        .unwrap();
-    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    // Nome vazio é 400, com o código do núcleo.
     let res = fx
         .app
         .clone()
         .oneshot(create_req(
             "lumen",
-            serde_json::json!({"name": "x", "scope": "admin"}),
+            serde_json::json!({"nome": "  ", "escopos": ["read"], "validade_dias": 30}),
         ))
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    let erro = body_json(res).await;
+    assert_eq!(erro["erro"], "ERR_TOKEN_NOME_VAZIO");
+
+    // Escopo fora do catálogo é 400.
+    let res = fx
+        .app
+        .clone()
+        .oneshot(create_req(
+            "lumen",
+            serde_json::json!({"nome": "x", "escopos": ["admin"], "validade_dias": 30}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+
+    // Validade acima do teto do risco (365) é 400; zero idem.
+    for dias in [366, 0] {
+        let res = fx
+            .app
+            .clone()
+            .oneshot(create_req(
+                "lumen",
+                serde_json::json!({"nome": "x", "escopos": ["read"], "validade_dias": dias}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::BAD_REQUEST,
+            "validade_dias={dias} devia ser 400"
+        );
+    }
+
+    // Sem validade_dias não há criação: o núcleo não tem default.
+    let res = fx
+        .app
+        .clone()
+        .oneshot(create_req(
+            "lumen",
+            serde_json::json!({"nome": "x", "escopos": ["read"]}),
+        ))
+        .await
+        .unwrap();
+    assert!(
+        res.status().is_client_error(),
+        "criação sem validade_dias devia falhar, foi {}",
+        res.status()
+    );
+    assert_eq!(fx.db.list_service_tokens("lumen").unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn test_catalog_matches_real_scopes() {
+    let fx = fixture().await;
+
+    let res = fx
+        .app
+        .clone()
+        .oneshot(req_as("GET", "/api/service-tokens/catalog", "lumen"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let catalogo = body_json(res).await;
+    assert_eq!(catalogo["service"], "mocambo");
+    let escopos = catalogo["escopos"].as_array().expect("escopos é array");
+    let ids: Vec<&str> = escopos.iter().filter_map(|e| e["id"].as_str()).collect();
+    assert_eq!(ids, vec!["read", "rw"], "catálogo fora dos escopos reais");
+    let read = escopos.iter().find(|e| e["id"] == "read").unwrap();
+    assert_eq!(read["risco"], "leitura");
+    assert_eq!(read["restricoes"], serde_json::json!(["grupo"]));
+    let rw = escopos.iter().find(|e| e["id"] == "rw").unwrap();
+    assert_eq!(rw["risco"], "escrita");
+    assert_eq!(rw["restricoes"], serde_json::json!(["grupo"]));
+
+    // Sem sessão humana, o catálogo não responde.
+    let res = fx
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/service-tokens/catalog")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -266,6 +342,7 @@ async fn test_admin_routes_refuse_service_token_identity() {
         ("GET", "/api/service-tokens"),
         ("POST", "/api/service-tokens"),
         ("DELETE", "/api/service-tokens/qualquer"),
+        ("GET", "/api/service-tokens/catalog"),
     ] {
         let mut builder = Request::builder()
             .method(method)
@@ -273,7 +350,10 @@ async fn test_admin_routes_refuse_service_token_identity() {
             .header("Authorization", &bearer);
         let body = if method == "POST" {
             builder = builder.header("Content-Type", "application/json");
-            Body::from(serde_json::json!({"name": "cunhado"}).to_string())
+            Body::from(
+                serde_json::json!({"nome": "cunhado", "escopos": ["read"], "validade_dias": 30})
+                    .to_string(),
+            )
         } else {
             Body::empty()
         };
@@ -291,9 +371,45 @@ async fn test_admin_routes_refuse_service_token_identity() {
         );
     }
 
+    // Token inválido nas rotas de gestão: 401, sem cair pra sessão.
+    let res = fx
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/service-tokens")
+                .header("Authorization", "Bearer moca_svc_lixo")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
     // E nenhum token foi cunhado pela tentativa.
     let infos = fx.db.list_service_tokens("lumen").unwrap();
     assert_eq!(infos.len(), 1, "token cunhou token: {infos:?}");
+}
+
+#[tokio::test]
+async fn test_remote_user_from_untrusted_proxy_is_refused() {
+    let fx = fixture().await;
+
+    // Remote-User chegando de uma origem fora dos proxies
+    // confiáveis: a guarda herdada do #110 recusa com 403, como o
+    // extract_identity faz nas demais rotas.
+    let mut req = req_as("GET", "/api/service-tokens", "lumen");
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(SocketAddr::from((
+            [203, 0, 113, 9],
+            44444,
+        ))));
+    let res = fx.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(
+        res.status(),
+        StatusCode::FORBIDDEN,
+        "Remote-User de proxy não confiável devia ser 403"
+    );
 }
 
 #[tokio::test]
@@ -363,7 +479,7 @@ async fn test_web_created_rw_token_authenticates_webdav_basic() {
     let created: Value = http
         .post(format!("{base}/api/service-tokens"))
         .header("Remote-User", "lumen")
-        .json(&serde_json::json!({"name": "drive-windows", "scope": "rw"}))
+        .json(&serde_json::json!({"nome": "drive-windows", "escopos": ["rw"], "validade_dias": 30}))
         .send()
         .await
         .unwrap()

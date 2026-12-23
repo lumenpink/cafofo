@@ -1,0 +1,38 @@
+--- src/db/mod.rs
++++ replace Database::list_service_token_audit -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> with Ok(vec![])
+@@ -1558,34 +1558,17 @@
+             .registrar_auditoria(token_id, route, target)
+             .map_err(Self::erro_token)
+     }
+ 
+     pub fn list_service_token_audit(
+         &self,
+         token_id: &str,
+     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {
+-        use crate::service_tokens::ServiceTokenAuditEntry;
+-
+-        let registros = self
+-            .tokens
+-            .lock()
+-            .unwrap()
+-            .auditoria(token_id)
+-            .map_err(Self::erro_token)?;
+-        Ok(registros
+-            .into_iter()
+-            .map(|r| ServiceTokenAuditEntry {
+-                id: r.id as i64,
+-                token_id: r.token_id,
+-                route: r.rota,
+-                target: r.alvo,
+-                created_at: r.em,
+-            })
+-            .collect())
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // --- Sync seletivo (#59): pastas fixadas por usuária/dispositivo ---
+ 
+     pub fn pin_folder(
+         &self,
+         user_id: &str,
+         device_id: &str,

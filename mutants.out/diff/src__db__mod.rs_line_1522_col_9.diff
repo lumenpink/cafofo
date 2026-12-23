@@ -1,0 +1,27 @@
+--- src/db/mod.rs
++++ replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(true)
+@@ -1514,23 +1514,17 @@
+     }
+ 
+     /// Revoga um token da usuária. Retorna `false` se ele não existir.
+     pub fn revoke_service_token(
+         &self,
+         user_id: &str,
+         token_id: &str,
+     ) -> Result<bool, rusqlite::Error> {
+-        use cara_cracha::tokens::ErroToken;
+-
+-        match self.tokens.lock().unwrap().revogar(user_id, token_id) {
+-            Ok(()) => Ok(true),
+-            Err(ErroToken::NaoEncontrado) => Ok(false),
+-            Err(e) => Err(Self::erro_token(e)),
+-        }
++        Ok(true) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Registra um acesso autenticado por token: auditoria (rota e
+     /// alvo, nunca conteúdo, nunca o token) e marca do último uso,
+     /// pelo núcleo da crate.
+     pub fn registrar_acesso_service_token(
+         &self,
+         verified: &crate::service_tokens::VerifiedServiceToken,

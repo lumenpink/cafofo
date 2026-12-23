@@ -171,9 +171,26 @@ async fn test_expired_and_revoked_token_do_not_verify() {
     let config = Config::new_for_test(temp.path());
     let db = Database::init(&config.db_path).unwrap();
 
+    // Validade zero é recusada na criação pelo núcleo da crate
+    // (#125): não existe token já-nascido expirado pela borda.
+    assert!(
+        db.create_service_token("blau", "invalido", ServiceTokenScope::Read, &[], Some(0))
+            .is_err(),
+        "criar com validade 0 devia ser recusado"
+    );
+
+    // Expiração: um token cuja validade passa deixa de verificar.
     let expired = db
-        .create_service_token("blau", "expirado", ServiceTokenScope::Read, &[], Some(0))
+        .create_service_token("blau", "expirado", ServiceTokenScope::Read, &[], None)
         .unwrap();
+    {
+        let conn = rusqlite::Connection::open(&config.db_path).unwrap();
+        conn.execute(
+            "UPDATE cara_cracha_tokens SET expira_em = 1 WHERE id = ?1",
+            rusqlite::params![expired.id],
+        )
+        .unwrap();
+    }
     assert!(
         db.verify_service_token(&expired.token).is_none(),
         "token expirado não pode verificar"
@@ -194,6 +211,118 @@ async fn test_expired_and_revoked_token_do_not_verify() {
     let listed = db.list_service_tokens("blau").unwrap();
     let info = listed.iter().find(|t| t.id == created.id).unwrap();
     assert!(info.revoked);
+}
+
+#[tokio::test]
+async fn test_create_above_teto_is_refused() {
+    // Regra comum 4 via núcleo da crate (#125): leitura/escrita
+    // têm teto de 365 dias; a borda (aqui, a Database) propaga a
+    // recusa em vez de cunhar token acima do teto.
+    let temp = TempDir::new().unwrap();
+    let config = Config::new_for_test(temp.path());
+    let db = Database::init(&config.db_path).unwrap();
+
+    assert!(
+        db.create_service_token("blau", "longo", ServiceTokenScope::Rw, &[], Some(366))
+            .is_err(),
+        "criar com 366 dias devia ser recusado pelo teto"
+    );
+    assert!(db.list_service_tokens("blau").unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_legacy_tokens_migrate_on_init() {
+    // Migração zero do #125: um banco só com as tabelas legadas do
+    // #49/#110 (service_tokens/service_token_audit) e tokens vivos
+    // nelas. Ao abrir com o código novo, os tokens passam a viver
+    // na loja da crate e seguem válidos — mesmo valor, escopo e
+    // grupos — e a abertura seguinte não duplica nada.
+    use mocambo::service_tokens::hash_token;
+
+    let temp = TempDir::new().unwrap();
+    let config = Config::new_for_test(temp.path());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+
+    let legado_claro = "moca_svc_tokenlegado0123456789abcdef0123456789abcdef01234567";
+    let revogado_claro = "moca_svc_tokenrevogado0123456789abcdef0123456789abcdef012345";
+    {
+        let conn = rusqlite::Connection::open(&config.db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE service_tokens (
+                 id TEXT PRIMARY KEY,
+                 user_id TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 scope TEXT NOT NULL,
+                 groups TEXT NOT NULL DEFAULT '',
+                 token_hash TEXT NOT NULL UNIQUE,
+                 created_at INTEGER NOT NULL,
+                 expires_at INTEGER NOT NULL,
+                 revoked INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE service_token_audit (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 token_id TEXT NOT NULL,
+                 route TEXT NOT NULL,
+                 target TEXT,
+                 created_at INTEGER NOT NULL
+             );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO service_tokens
+                 (id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked)
+             VALUES ('legado1', 'blau', 'legado', 'rw', 'leitoras,admins', ?1, ?2, ?3, 0)",
+            rusqlite::params![hash_token(legado_claro), now - 1000, now + 86_400],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO service_tokens
+                 (id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked)
+             VALUES ('legado2', 'blau', 'legado-revogado', 'read', '', ?1, ?2, ?3, 1)",
+            rusqlite::params![hash_token(revogado_claro), now - 1000, now + 86_400],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO service_token_audit (token_id, route, target, created_at)
+             VALUES ('legado1', 'GET /api/files', 'users/blau/x.txt', ?1)",
+            rusqlite::params![now - 500],
+        )
+        .unwrap();
+    }
+
+    let db = Database::init(&config.db_path).unwrap();
+    let verified = db
+        .verify_service_token(legado_claro)
+        .expect("token legado deve seguir válido após a troca");
+    assert_eq!(verified.id, "legado1");
+    assert_eq!(verified.user_id, "blau");
+    assert_eq!(verified.scope, ServiceTokenScope::Rw);
+    assert_eq!(
+        verified.groups,
+        vec!["leitoras".to_string(), "admins".to_string()],
+        "grupos do legado viram restrições do tipo grupo"
+    );
+    assert!(
+        db.verify_service_token(revogado_claro).is_none(),
+        "token legado revogado não pode renascer na migração"
+    );
+
+    let listed = db.list_service_tokens("blau").unwrap();
+    assert_eq!(listed.len(), 2, "os dois legados listados: {listed:?}");
+    let audit = db.list_service_token_audit("legado1").unwrap();
+    assert!(
+        audit.iter().any(|e| e.route == "GET /api/files"),
+        "auditoria legada copiada: {audit:?}"
+    );
+
+    // Reabrir não duplica nem ressuscita nada.
+    let db2 = Database::init(&config.db_path).unwrap();
+    assert_eq!(db2.list_service_tokens("blau").unwrap().len(), 2);
+    assert!(db2.verify_service_token(legado_claro).is_some());
+    assert!(db2.verify_service_token(revogado_claro).is_none());
 }
 
 #[tokio::test]

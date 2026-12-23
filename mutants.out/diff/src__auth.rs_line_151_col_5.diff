@@ -1,0 +1,23 @@
+--- src/auth.rs
++++ replace audit_service_token with ()
+@@ -143,19 +143,17 @@
+ /// Registra auditoria quando o acesso veio de token de serviço.
+ /// Falha de auditoria não derruba a leitura.
+ pub fn audit_service_token(
+     db: &Database,
+     identity: &RequestIdentity,
+     route: &str,
+     target: Option<&str>,
+ ) {
+-    if let Some(token) = &identity.service_token {
+-        let _ = db.registrar_acesso_service_token(token, route, target);
+-    }
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Extractor opcional do IP de origem compatível com `ConnectInfo<SocketAddr>` e testes `oneshot`.
+ #[derive(Debug, Clone, Copy)]
+ pub struct PeerIp(pub IpAddr);
+ 
+ impl<S> FromRequestParts<S> for PeerIp
+ where

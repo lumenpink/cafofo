@@ -149,7 +149,7 @@ pub fn audit_service_token(
     target: Option<&str>,
 ) {
     if let Some(token) = &identity.service_token {
-        let _ = db.audit_service_token_access(&token.id, route, target);
+        let _ = db.registrar_acesso_service_token(token, route, target);
     }
 }
 

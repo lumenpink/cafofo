@@ -1,0 +1,21 @@
+--- src/db/mod.rs
++++ replace Database::erro_token -> rusqlite::Error with Default::default()
+@@ -1440,17 +1440,17 @@
+     //
+     // A loja é a da crate, no mesmo arquivo desta base; as funções
+     // abaixo são a tradução entre as assinaturas históricas desta
+     // `Database` (CLI do #49 e autenticação) e o núcleo da crate.
+     // As tabelas legadas `service_tokens`/`service_token_audit`
+     // só são lidas pela migração na abertura (src/tokens.rs).
+ 
+     fn erro_token(e: cara_cracha::tokens::ErroToken) -> rusqlite::Error {
+-        rusqlite::Error::InvalidParameterName(e.to_string())
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Cria um token de serviço e devolve o valor em claro uma única vez.
+     /// Na loja fica só o hash SHA-256 (regra da crate).
+     pub fn create_service_token(
+         &self,
+         user_id: &str,
+         name: &str,
