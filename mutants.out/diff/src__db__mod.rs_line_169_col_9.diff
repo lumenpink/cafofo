@@ -1,0 +1,237 @@
+--- src/db/mod.rs
++++ replace Database::init -> Result<Self, rusqlite::Error> with Ok(Default::default())
+@@ -161,233 +161,17 @@
+     conn: Arc<Mutex<Connection>>,
+     /// Serviço de tokens da crate `cara-cracha` (#125), sobre a
+     /// loja SQLite da crate no mesmo arquivo desta base.
+     tokens: crate::tokens::ServicoCompartilhado,
+ }
+ 
+ impl Database {
+     pub fn init(path: &Path) -> Result<Self, rusqlite::Error> {
+-        let conn = Connection::open(path)?;
+-
+-        // Modo WAL e pragmas recomendados
+-        conn.execute_batch(
+-            "PRAGMA journal_mode = WAL;
+-             PRAGMA synchronous = NORMAL;
+-             PRAGMA foreign_keys = ON;
+-             
+-             CREATE TABLE IF NOT EXISTS files (
+-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+-                 user_id TEXT NOT NULL,
+-                 storage_path TEXT NOT NULL UNIQUE,
+-                 file_name TEXT NOT NULL,
+-                 file_size INTEGER NOT NULL,
+-                 sha256 TEXT NOT NULL,
+-                 mime_type TEXT NOT NULL,
+-                 source TEXT,
+-                 original_path TEXT,
+-                 created_at INTEGER NOT NULL,
+-                 mtime INTEGER NOT NULL,
+-                 analysis_status TEXT NOT NULL DEFAULT 'pending'
+-             );
+-             
+-             CREATE INDEX IF NOT EXISTS idx_files_sha256 ON files(sha256);
+-             CREATE INDEX IF NOT EXISTS idx_files_path ON files(storage_path);
+-             CREATE INDEX IF NOT EXISTS idx_files_source ON files(source);
+-
+-             CREATE TABLE IF NOT EXISTS shares (
+-                 id TEXT PRIMARY KEY,
+-                 token TEXT NOT NULL UNIQUE,
+-                 user_id TEXT NOT NULL,
+-                 storage_path TEXT NOT NULL,
+-                 fuxico_slug TEXT NOT NULL,
+-                 fuxico_url TEXT NOT NULL,
+-                 created_at INTEGER NOT NULL,
+-                 expires_at INTEGER NULL,
+-                 status TEXT NOT NULL DEFAULT 'active'
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_shares_token ON shares(token);
+-             CREATE INDEX IF NOT EXISTS idx_shares_storage_path ON shares(storage_path);
+-             CREATE INDEX IF NOT EXISTS idx_shares_fuxico_slug ON shares(fuxico_slug);
+-
+-             CREATE VIRTUAL TABLE IF NOT EXISTS files_fts USING fts5(
+-                 file_id UNINDEXED,
+-                 storage_path UNINDEXED,
+-                 file_name,
+-                 body,
+-                 tokenize = 'unicode61 remove_diacritics 2'
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS files_vec (
+-                 file_id INTEGER PRIMARY KEY,
+-                 storage_path TEXT NOT NULL,
+-                 embedding BLOB NOT NULL,
+-                 created_at INTEGER NOT NULL,
+-                 FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_files_vec_path ON files_vec(storage_path);
+-
+-             CREATE TABLE IF NOT EXISTS shared_folders (
+-                 slug TEXT PRIMARY KEY,
+-                 display_name TEXT NOT NULL,
+-                 created_by TEXT NOT NULL,
+-                 created_at INTEGER NOT NULL
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS shared_folder_acls (
+-                 slug TEXT NOT NULL,
+-                 subject_type TEXT NOT NULL CHECK(subject_type IN ('user', 'group')),
+-                 subject_id TEXT NOT NULL,
+-                 permission TEXT NOT NULL CHECK(permission IN ('ro', 'rw')),
+-                 PRIMARY KEY (slug, subject_type, subject_id),
+-                 FOREIGN KEY (slug) REFERENCES shared_folders(slug) ON DELETE CASCADE
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS pipeline_jobs (
+-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+-                 pipeline_id TEXT NOT NULL,
+-                 user_id TEXT NOT NULL,
+-                 source_path TEXT NOT NULL,
+-                 file_name TEXT NOT NULL,
+-                 sha256 TEXT NOT NULL,
+-                 status TEXT NOT NULL DEFAULT 'pending',
+-                 attempts INTEGER NOT NULL DEFAULT 0,
+-                 max_attempts INTEGER NOT NULL DEFAULT 5,
+-                 next_run_at INTEGER NOT NULL,
+-                 last_error TEXT,
+-                 created_at INTEGER NOT NULL,
+-                 updated_at INTEGER NOT NULL
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_pipeline_jobs_status_next
+-                 ON pipeline_jobs(status, next_run_at);
+-
+-             CREATE TABLE IF NOT EXISTS service_tokens (
+-                 id TEXT PRIMARY KEY,
+-                 user_id TEXT NOT NULL,
+-                 name TEXT NOT NULL,
+-                 scope TEXT NOT NULL,
+-                 groups TEXT NOT NULL DEFAULT '',
+-                 token_hash TEXT NOT NULL UNIQUE,
+-                 created_at INTEGER NOT NULL,
+-                 expires_at INTEGER NOT NULL,
+-                 revoked INTEGER NOT NULL DEFAULT 0
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_service_tokens_hash
+-                 ON service_tokens(token_hash);
+-             CREATE INDEX IF NOT EXISTS idx_service_tokens_user
+-                 ON service_tokens(user_id);
+-
+-             CREATE TABLE IF NOT EXISTS service_token_audit (
+-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+-                 token_id TEXT NOT NULL,
+-                 route TEXT NOT NULL,
+-                 target TEXT,
+-                 created_at INTEGER NOT NULL
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_service_token_audit_token
+-                 ON service_token_audit(token_id);
+-
+-             CREATE TABLE IF NOT EXISTS pinned_folders (
+-                 user_id TEXT NOT NULL,
+-                 device_id TEXT NOT NULL,
+-                 path TEXT NOT NULL,
+-                 created_at INTEGER NOT NULL,
+-                 PRIMARY KEY (user_id, device_id, path)
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS conflicts (
+-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+-                 user_id TEXT NOT NULL,
+-                 path TEXT NOT NULL,
+-                 winner_sha256 TEXT NOT NULL,
+-                 loser_sha256 TEXT NOT NULL,
+-                 winner_declared_mtime INTEGER NOT NULL,
+-                 loser_declared_mtime INTEGER NOT NULL,
+-                 winner_arrived_at INTEGER NOT NULL,
+-                 loser_arrived_at INTEGER NOT NULL,
+-                 loser_storage_path TEXT NOT NULL,
+-                 device_id TEXT,
+-                 status TEXT NOT NULL DEFAULT 'pending',
+-                 created_at INTEGER NOT NULL
+-             );
+-
+-             CREATE INDEX IF NOT EXISTS idx_conflicts_user_status
+-                 ON conflicts(user_id, status);
+-
+-             CREATE TABLE IF NOT EXISTS tombstones (
+-                 user_id TEXT NOT NULL,
+-                 path TEXT NOT NULL,
+-                 sha256 TEXT,
+-                 deleted_at INTEGER NOT NULL,
+-                 expires_at INTEGER NOT NULL,
+-                 device_id TEXT,
+-                 PRIMARY KEY (user_id, path)
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS tombstone_acks (
+-                 user_id TEXT NOT NULL,
+-                 path TEXT NOT NULL,
+-                 device_id TEXT NOT NULL,
+-                 acked_at INTEGER NOT NULL,
+-                 PRIMARY KEY (user_id, path, device_id)
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS favorites (
+-                 user_id TEXT NOT NULL,
+-                 path TEXT NOT NULL,
+-                 created_at INTEGER NOT NULL,
+-                 PRIMARY KEY (user_id, path)
+-             );
+-
+-             CREATE TABLE IF NOT EXISTS device_settings (
+-                 user_id TEXT NOT NULL,
+-                 device_id TEXT NOT NULL,
+-                 retention_days INTEGER NOT NULL,
+-                 updated_at INTEGER NOT NULL,
+-                 PRIMARY KEY (user_id, device_id)
+-             );",
+-        )?;
+-
+-        // Recupera jobs que ficaram em 'processing' se o processo foi encerrado no meio
+-        let _ = conn.execute(
+-            "UPDATE pipeline_jobs SET status = 'pending' WHERE status = 'processing'",
+-            [],
+-        );
+-
+-        // Migrações seguras e idempotentes para bases já existentes
+-        let _ = conn.execute("ALTER TABLE files ADD COLUMN source TEXT", []);
+-        let _ = conn.execute("ALTER TABLE files ADD COLUMN original_path TEXT", []);
+-        // Conflito no servidor (#60): edição declarada x chegada.
+-        let _ = conn.execute("ALTER TABLE files ADD COLUMN declared_mtime INTEGER", []);
+-        let _ = conn.execute("ALTER TABLE files ADD COLUMN arrived_at INTEGER", []);
+-        let _ = conn.execute(
+-            "CREATE INDEX IF NOT EXISTS idx_files_source ON files(source)",
+-            [],
+-        );
+-
+-        // Tokens de serviço via crate cara-cracha (#125): a loja
+-        // da crate abre no MESMO arquivo (o esquema cara_cracha_*
+-        // é dela) e os tokens legados migram para ela aqui, uma
+-        // única vez por token, sem apagar as tabelas antigas.
+-        let erro_loja = |e: cara_cracha::tokens::ErroLoja| {
+-            rusqlite::Error::InvalidParameterName(format!("loja de tokens da crate: {e}"))
+-        };
+-        let mut loja = crate::tokens::abrir_loja(path).map_err(erro_loja)?;
+-        crate::tokens::migrar_legado(&conn, &mut loja).map_err(erro_loja)?;
+-        let tokens = crate::tokens::montar_servico(loja);
+-
+-        Ok(Self {
+-            conn: Arc::new(Mutex::new(conn)),
+-            tokens,
+-        })
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Um clone da loja de tokens da crate (o handle compartilha
+     /// a mesma base), para montar as rotas da crate na borda web.
+     pub fn tokens_loja(&self) -> cara_cracha::tokens::sqlite::LojaSqlite {
+         self.tokens.lock().unwrap().loja().clone()
+     }
+ 

@@ -1,0 +1,26 @@
+--- src/db/mod.rs
++++ replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with Some(Default::default())
+@@ -1487,22 +1487,17 @@
+         })
+     }
+ 
+     /// Valida um token pelo hash, checando revogação e expiração.
+     pub fn verify_service_token(
+         &self,
+         raw_token: &str,
+     ) -> Option<crate::service_tokens::VerifiedServiceToken> {
+-        use cara_cracha::tokens::Verificacao;
+-
+-        match self.tokens.lock().unwrap().verificar(raw_token) {
+-            Ok(Verificacao::Valido(verificado)) => Some(crate::tokens::para_verified(&verificado)),
+-            _ => None,
+-        }
++        Some(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub fn list_service_tokens(
+         &self,
+         user_id: &str,
+     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {
+         let lista = self
+             .tokens

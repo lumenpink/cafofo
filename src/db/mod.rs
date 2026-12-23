@@ -1544,21 +1544,6 @@ impl Database {
             .map_err(Self::erro_token)
     }
 
-    /// Registra um fato avulso na auditoria de um token (criação e
-    /// revogação pela gestão), pelo gancho do núcleo da crate.
-    pub fn audit_service_token_access(
-        &self,
-        token_id: &str,
-        route: &str,
-        target: Option<&str>,
-    ) -> Result<(), rusqlite::Error> {
-        self.tokens
-            .lock()
-            .unwrap()
-            .registrar_auditoria(token_id, route, target)
-            .map_err(Self::erro_token)
-    }
-
     pub fn list_service_token_audit(
         &self,
         token_id: &str,

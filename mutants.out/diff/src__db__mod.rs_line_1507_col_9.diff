@@ -1,0 +1,27 @@
+--- src/db/mod.rs
++++ replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![])
+@@ -1499,23 +1499,17 @@
+             _ => None,
+         }
+     }
+ 
+     pub fn list_service_tokens(
+         &self,
+         user_id: &str,
+     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {
+-        let lista = self
+-            .tokens
+-            .lock()
+-            .unwrap()
+-            .listar(user_id)
+-            .map_err(Self::erro_token)?;
+-        Ok(lista.iter().map(crate::tokens::para_info).collect())
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Revoga um token da usuária. Retorna `false` se ele não existir.
+     pub fn revoke_service_token(
+         &self,
+         user_id: &str,
+         token_id: &str,
+     ) -> Result<bool, rusqlite::Error> {

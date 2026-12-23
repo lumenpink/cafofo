@@ -1,0 +1,6 @@
+src/db/mod.rs:169:9: replace Database::init -> Result<Self, rusqlite::Error> with Ok(Default::default())
+src/db/mod.rs:391:9: replace Database::tokens_loja -> cara_cracha::tokens::sqlite::LojaSqlite with Default::default()
+src/db/mod.rs:1448:9: replace Database::erro_token -> rusqlite::Error with Default::default()
+src/db/mod.rs:1461:9: replace Database::create_service_token -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> with Ok(Default::default())
+src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with Some(Default::default())
+src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![Default::default()])

@@ -1,0 +1,1218 @@
+[
+  {
+    "diff": "--- src/api/mod.rs\n+++ replace router -> Router with Default::default()\n@@ -66,99 +66,17 @@\n #[derive(Debug, Deserialize)]\n pub struct GrantSharedFolderAclPayload {\n     pub subject_type: String,\n     pub subject_id: String,\n     pub permission: SharePermission,\n }\n \n pub fn router(state: AppState) -> Router {\n-    Router::new()\n-        .route(\"/\", get(crate::web_ui::web_ui_handler))\n-        .route(\"/ui\", get(crate::web_ui::web_ui_handler))\n-        .route(\"/api/files\", get(crate::web_ui::list_files_handler))\n-        .route(\"/raw/{*path}\", get(crate::web_ui::raw_file_handler))\n-        .route(\"/s3/{bucket}\", get(crate::s3::s3_list_objects_v2_handler))\n-        .route(\n-            \"/s3/{bucket}/{*key}\",\n-            get(crate::s3::s3_get_object_handler)\n-                .put(crate::s3::s3_put_object_handler)\n-                .delete(crate::s3::s3_delete_object_handler),\n-        )\n-        .route(\"/health\", get(healthcheck))\n-        .route(\"/api/search\", get(search_handler))\n-        .route(\n-            \"/api/files/check/{hash}\",\n-            get(check_file_get).head(check_file_head),\n-        )\n-        .route(\"/api/files/dedup\", post(dedup_file_handler))\n-        .route(\"/api/files/sources\", get(get_sources_handler))\n-        .route(\"/api/files/by-source\", get(get_files_by_source_handler))\n-        .route(\"/api/shares\", post(create_share_handler))\n-        .route(\"/api/shares/{token}\", delete(revoke_share_handler))\n-        .route(\"/api/internal/stream/{token}\", get(stream_share_handler))\n-        .route(\n-            \"/api/internal/files/by-hash/{sha256}\",\n-            get(internal_stream_by_hash_handler),\n-        )\n-        .route(\n-            \"/api/shared-folders\",\n-            get(list_shared_folders_handler).post(create_shared_folder_handler),\n-        )\n-        .route(\n-            \"/api/shared-folders/{slug}/acl\",\n-            post(grant_shared_folder_acl_handler),\n-        )\n-        .route(\n-            \"/api/sync/pinned\",\n-            get(list_pinned_handler)\n-                .put(pin_folder_handler)\n-                .delete(unpin_folder_handler),\n-        )\n-        .route(\"/api/sync/manifest\", get(sync_manifest_handler))\n-        .route(\n-            \"/api/sync/favorites\",\n-            get(list_favorites_handler)\n-                .put(favorite_handler)\n-                .delete(unfavorite_handler),\n-        )\n-        .route(\n-            \"/api/sync/retention\",\n-            get(get_retention_handler).put(set_retention_handler),\n-        )\n-        .route(\n-            \"/api/sync/files/{*path}\",\n-            put(sync_upload_handler).delete(delete_everywhere_handler),\n-        )\n-        .route(\"/api/sync/tombstones\", get(list_tombstones_handler))\n-        .route(\"/api/sync/tombstones/ack\", post(ack_tombstones_handler))\n-        .route(\"/api/sync/conflicts\", get(list_conflicts_handler))\n-        .route(\n-            \"/api/sync/conflicts/{id}/loser\",\n-            get(download_loser_handler),\n-        )\n-        .route(\n-            \"/api/sync/conflicts/{id}/restore\",\n-            post(restore_conflict_handler),\n-        )\n-        .route(\n-            \"/api/sync/conflicts/{id}/discard\",\n-            post(discard_conflict_handler),\n-        )\n-        .route(\"/conflitos\", get(crate::web_ui::conflicts_page_handler))\n-        .route(\"/conflicts\", get(crate::web_ui::conflicts_page_handler))\n-        .with_state(state.clone())\n-        // Tokens de serviço: rotas e página da crate cara-cracha\n-        // (#125), sobre a mesma loja da CLI/autenticação. O roteador\n-        // da crate já nasce com o estado dela aplicado, então a\n-        // fusão acontece depois do `with_state` deste roteador.\n-        .merge(crate::tokens::rotas_tokens(\n-            state.db.tokens_loja(),\n-            state.config.trusted_proxy_cidrs.clone(),\n-        ))\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n async fn healthcheck() -> impl IntoResponse {\n     (\n         StatusCode::OK,\n         Json(json!({\n             \"status\": \"ok\",\n             \"version\": env!(\"CARGO_PKG_VERSION\")\n",
+    "file": "src/api/mod.rs",
+    "function": {
+      "function_name": "router",
+      "return_type": "-> Router",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 157
+        },
+        "start": {
+          "column": 1,
+          "line": 73
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/api/mod.rs:74:5: replace router -> Router with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 156
+      },
+      "start": {
+        "column": 5,
+        "line": 74
+      }
+    }
+  },
+  {
+    "diff": "--- src/auth.rs\n+++ replace audit_service_token with ()\n@@ -143,19 +143,17 @@\n /// Registra auditoria quando o acesso veio de token de serviço.\n /// Falha de auditoria não derruba a leitura.\n pub fn audit_service_token(\n     db: &Database,\n     identity: &RequestIdentity,\n     route: &str,\n     target: Option<&str>,\n ) {\n-    if let Some(token) = &identity.service_token {\n-        let _ = db.registrar_acesso_service_token(token, route, target);\n-    }\n+    () /* ~ changed by cargo-mutants ~ */\n }\n \n /// Extractor opcional do IP de origem compatível com `ConnectInfo<SocketAddr>` e testes `oneshot`.\n #[derive(Debug, Clone, Copy)]\n pub struct PeerIp(pub IpAddr);\n \n impl<S> FromRequestParts<S> for PeerIp\n where\n",
+    "file": "src/auth.rs",
+    "function": {
+      "function_name": "audit_service_token",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 154
+        },
+        "start": {
+          "column": 1,
+          "line": 143
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/auth.rs:151:5: replace audit_service_token with ()",
+    "package": "mocambo",
+    "replacement": "()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 153
+      },
+      "start": {
+        "column": 5,
+        "line": 151
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::init -> Result<Self, rusqlite::Error> with Ok(Default::default())\n@@ -161,233 +161,17 @@\n     conn: Arc<Mutex<Connection>>,\n     /// Serviço de tokens da crate `cara-cracha` (#125), sobre a\n     /// loja SQLite da crate no mesmo arquivo desta base.\n     tokens: crate::tokens::ServicoCompartilhado,\n }\n \n impl Database {\n     pub fn init(path: &Path) -> Result<Self, rusqlite::Error> {\n-        let conn = Connection::open(path)?;\n-\n-        // Modo WAL e pragmas recomendados\n-        conn.execute_batch(\n-            \"PRAGMA journal_mode = WAL;\n-             PRAGMA synchronous = NORMAL;\n-             PRAGMA foreign_keys = ON;\n-             \n-             CREATE TABLE IF NOT EXISTS files (\n-                 id INTEGER PRIMARY KEY AUTOINCREMENT,\n-                 user_id TEXT NOT NULL,\n-                 storage_path TEXT NOT NULL UNIQUE,\n-                 file_name TEXT NOT NULL,\n-                 file_size INTEGER NOT NULL,\n-                 sha256 TEXT NOT NULL,\n-                 mime_type TEXT NOT NULL,\n-                 source TEXT,\n-                 original_path TEXT,\n-                 created_at INTEGER NOT NULL,\n-                 mtime INTEGER NOT NULL,\n-                 analysis_status TEXT NOT NULL DEFAULT 'pending'\n-             );\n-             \n-             CREATE INDEX IF NOT EXISTS idx_files_sha256 ON files(sha256);\n-             CREATE INDEX IF NOT EXISTS idx_files_path ON files(storage_path);\n-             CREATE INDEX IF NOT EXISTS idx_files_source ON files(source);\n-\n-             CREATE TABLE IF NOT EXISTS shares (\n-                 id TEXT PRIMARY KEY,\n-                 token TEXT NOT NULL UNIQUE,\n-                 user_id TEXT NOT NULL,\n-                 storage_path TEXT NOT NULL,\n-                 fuxico_slug TEXT NOT NULL,\n-                 fuxico_url TEXT NOT NULL,\n-                 created_at INTEGER NOT NULL,\n-                 expires_at INTEGER NULL,\n-                 status TEXT NOT NULL DEFAULT 'active'\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_shares_token ON shares(token);\n-             CREATE INDEX IF NOT EXISTS idx_shares_storage_path ON shares(storage_path);\n-             CREATE INDEX IF NOT EXISTS idx_shares_fuxico_slug ON shares(fuxico_slug);\n-\n-             CREATE VIRTUAL TABLE IF NOT EXISTS files_fts USING fts5(\n-                 file_id UNINDEXED,\n-                 storage_path UNINDEXED,\n-                 file_name,\n-                 body,\n-                 tokenize = 'unicode61 remove_diacritics 2'\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS files_vec (\n-                 file_id INTEGER PRIMARY KEY,\n-                 storage_path TEXT NOT NULL,\n-                 embedding BLOB NOT NULL,\n-                 created_at INTEGER NOT NULL,\n-                 FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_files_vec_path ON files_vec(storage_path);\n-\n-             CREATE TABLE IF NOT EXISTS shared_folders (\n-                 slug TEXT PRIMARY KEY,\n-                 display_name TEXT NOT NULL,\n-                 created_by TEXT NOT NULL,\n-                 created_at INTEGER NOT NULL\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS shared_folder_acls (\n-                 slug TEXT NOT NULL,\n-                 subject_type TEXT NOT NULL CHECK(subject_type IN ('user', 'group')),\n-                 subject_id TEXT NOT NULL,\n-                 permission TEXT NOT NULL CHECK(permission IN ('ro', 'rw')),\n-                 PRIMARY KEY (slug, subject_type, subject_id),\n-                 FOREIGN KEY (slug) REFERENCES shared_folders(slug) ON DELETE CASCADE\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS pipeline_jobs (\n-                 id INTEGER PRIMARY KEY AUTOINCREMENT,\n-                 pipeline_id TEXT NOT NULL,\n-                 user_id TEXT NOT NULL,\n-                 source_path TEXT NOT NULL,\n-                 file_name TEXT NOT NULL,\n-                 sha256 TEXT NOT NULL,\n-                 status TEXT NOT NULL DEFAULT 'pending',\n-                 attempts INTEGER NOT NULL DEFAULT 0,\n-                 max_attempts INTEGER NOT NULL DEFAULT 5,\n-                 next_run_at INTEGER NOT NULL,\n-                 last_error TEXT,\n-                 created_at INTEGER NOT NULL,\n-                 updated_at INTEGER NOT NULL\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_pipeline_jobs_status_next\n-                 ON pipeline_jobs(status, next_run_at);\n-\n-             CREATE TABLE IF NOT EXISTS service_tokens (\n-                 id TEXT PRIMARY KEY,\n-                 user_id TEXT NOT NULL,\n-                 name TEXT NOT NULL,\n-                 scope TEXT NOT NULL,\n-                 groups TEXT NOT NULL DEFAULT '',\n-                 token_hash TEXT NOT NULL UNIQUE,\n-                 created_at INTEGER NOT NULL,\n-                 expires_at INTEGER NOT NULL,\n-                 revoked INTEGER NOT NULL DEFAULT 0\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_service_tokens_hash\n-                 ON service_tokens(token_hash);\n-             CREATE INDEX IF NOT EXISTS idx_service_tokens_user\n-                 ON service_tokens(user_id);\n-\n-             CREATE TABLE IF NOT EXISTS service_token_audit (\n-                 id INTEGER PRIMARY KEY AUTOINCREMENT,\n-                 token_id TEXT NOT NULL,\n-                 route TEXT NOT NULL,\n-                 target TEXT,\n-                 created_at INTEGER NOT NULL\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_service_token_audit_token\n-                 ON service_token_audit(token_id);\n-\n-             CREATE TABLE IF NOT EXISTS pinned_folders (\n-                 user_id TEXT NOT NULL,\n-                 device_id TEXT NOT NULL,\n-                 path TEXT NOT NULL,\n-                 created_at INTEGER NOT NULL,\n-                 PRIMARY KEY (user_id, device_id, path)\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS conflicts (\n-                 id INTEGER PRIMARY KEY AUTOINCREMENT,\n-                 user_id TEXT NOT NULL,\n-                 path TEXT NOT NULL,\n-                 winner_sha256 TEXT NOT NULL,\n-                 loser_sha256 TEXT NOT NULL,\n-                 winner_declared_mtime INTEGER NOT NULL,\n-                 loser_declared_mtime INTEGER NOT NULL,\n-                 winner_arrived_at INTEGER NOT NULL,\n-                 loser_arrived_at INTEGER NOT NULL,\n-                 loser_storage_path TEXT NOT NULL,\n-                 device_id TEXT,\n-                 status TEXT NOT NULL DEFAULT 'pending',\n-                 created_at INTEGER NOT NULL\n-             );\n-\n-             CREATE INDEX IF NOT EXISTS idx_conflicts_user_status\n-                 ON conflicts(user_id, status);\n-\n-             CREATE TABLE IF NOT EXISTS tombstones (\n-                 user_id TEXT NOT NULL,\n-                 path TEXT NOT NULL,\n-                 sha256 TEXT,\n-                 deleted_at INTEGER NOT NULL,\n-                 expires_at INTEGER NOT NULL,\n-                 device_id TEXT,\n-                 PRIMARY KEY (user_id, path)\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS tombstone_acks (\n-                 user_id TEXT NOT NULL,\n-                 path TEXT NOT NULL,\n-                 device_id TEXT NOT NULL,\n-                 acked_at INTEGER NOT NULL,\n-                 PRIMARY KEY (user_id, path, device_id)\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS favorites (\n-                 user_id TEXT NOT NULL,\n-                 path TEXT NOT NULL,\n-                 created_at INTEGER NOT NULL,\n-                 PRIMARY KEY (user_id, path)\n-             );\n-\n-             CREATE TABLE IF NOT EXISTS device_settings (\n-                 user_id TEXT NOT NULL,\n-                 device_id TEXT NOT NULL,\n-                 retention_days INTEGER NOT NULL,\n-                 updated_at INTEGER NOT NULL,\n-                 PRIMARY KEY (user_id, device_id)\n-             );\",\n-        )?;\n-\n-        // Recupera jobs que ficaram em 'processing' se o processo foi encerrado no meio\n-        let _ = conn.execute(\n-            \"UPDATE pipeline_jobs SET status = 'pending' WHERE status = 'processing'\",\n-            [],\n-        );\n-\n-        // Migrações seguras e idempotentes para bases já existentes\n-        let _ = conn.execute(\"ALTER TABLE files ADD COLUMN source TEXT\", []);\n-        let _ = conn.execute(\"ALTER TABLE files ADD COLUMN original_path TEXT\", []);\n-        // Conflito no servidor (#60): edição declarada x chegada.\n-        let _ = conn.execute(\"ALTER TABLE files ADD COLUMN declared_mtime INTEGER\", []);\n-        let _ = conn.execute(\"ALTER TABLE files ADD COLUMN arrived_at INTEGER\", []);\n-        let _ = conn.execute(\n-            \"CREATE INDEX IF NOT EXISTS idx_files_source ON files(source)\",\n-            [],\n-        );\n-\n-        // Tokens de serviço via crate cara-cracha (#125): a loja\n-        // da crate abre no MESMO arquivo (o esquema cara_cracha_*\n-        // é dela) e os tokens legados migram para ela aqui, uma\n-        // única vez por token, sem apagar as tabelas antigas.\n-        let erro_loja = |e: cara_cracha::tokens::ErroLoja| {\n-            rusqlite::Error::InvalidParameterName(format!(\"loja de tokens da crate: {e}\"))\n-        };\n-        let mut loja = crate::tokens::abrir_loja(path).map_err(erro_loja)?;\n-        crate::tokens::migrar_legado(&conn, &mut loja).map_err(erro_loja)?;\n-        let tokens = crate::tokens::montar_servico(loja);\n-\n-        Ok(Self {\n-            conn: Arc::new(Mutex::new(conn)),\n-            tokens,\n-        })\n+        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Um clone da loja de tokens da crate (o handle compartilha\n     /// a mesma base), para montar as rotas da crate na borda web.\n     pub fn tokens_loja(&self) -> cara_cracha::tokens::sqlite::LojaSqlite {\n         self.tokens.lock().unwrap().loja().clone()\n     }\n \n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::init",
+      "return_type": "-> Result<Self, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 386
+        },
+        "start": {
+          "column": 5,
+          "line": 168
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:169:9: replace Database::init -> Result<Self, rusqlite::Error> with Ok(Default::default())",
+    "package": "mocambo",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 385
+      },
+      "start": {
+        "column": 9,
+        "line": 169
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::tokens_loja -> cara_cracha::tokens::sqlite::LojaSqlite with Default::default()\n@@ -383,17 +383,17 @@\n             conn: Arc::new(Mutex::new(conn)),\n             tokens,\n         })\n     }\n \n     /// Um clone da loja de tokens da crate (o handle compartilha\n     /// a mesma base), para montar as rotas da crate na borda web.\n     pub fn tokens_loja(&self) -> cara_cracha::tokens::sqlite::LojaSqlite {\n-        self.tokens.lock().unwrap().loja().clone()\n+        Default::default() /* ~ changed by cargo-mutants ~ */\n     }\n \n     pub fn record_file(\n         &self,\n         user_id: &str,\n         storage_path: &str,\n         file_name: &str,\n         file_size: i64,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::tokens_loja",
+      "return_type": "-> cara_cracha::tokens::sqlite::LojaSqlite",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 392
+        },
+        "start": {
+          "column": 5,
+          "line": 388
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:391:9: replace Database::tokens_loja -> cara_cracha::tokens::sqlite::LojaSqlite with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 51,
+        "line": 391
+      },
+      "start": {
+        "column": 9,
+        "line": 391
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::erro_token -> rusqlite::Error with Default::default()\n@@ -1440,17 +1440,17 @@\n     //\n     // A loja é a da crate, no mesmo arquivo desta base; as funções\n     // abaixo são a tradução entre as assinaturas históricas desta\n     // `Database` (CLI do #49 e autenticação) e o núcleo da crate.\n     // As tabelas legadas `service_tokens`/`service_token_audit`\n     // só são lidas pela migração na abertura (src/tokens.rs).\n \n     fn erro_token(e: cara_cracha::tokens::ErroToken) -> rusqlite::Error {\n-        rusqlite::Error::InvalidParameterName(e.to_string())\n+        Default::default() /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Cria um token de serviço e devolve o valor em claro uma única vez.\n     /// Na loja fica só o hash SHA-256 (regra da crate).\n     pub fn create_service_token(\n         &self,\n         user_id: &str,\n         name: &str,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::erro_token",
+      "return_type": "-> rusqlite::Error",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1449
+        },
+        "start": {
+          "column": 5,
+          "line": 1447
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1448:9: replace Database::erro_token -> rusqlite::Error with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 61,
+        "line": 1448
+      },
+      "start": {
+        "column": 9,
+        "line": 1448
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::create_service_token -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> with Ok(Default::default())\n@@ -1453,43 +1453,17 @@\n     pub fn create_service_token(\n         &self,\n         user_id: &str,\n         name: &str,\n         scope: crate::service_tokens::ServiceTokenScope,\n         groups: &[String],\n         expires_in_days: Option<u64>,\n     ) -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> {\n-        use crate::service_tokens::{CreatedServiceToken, DEFAULT_EXPIRY_DAYS};\n-        use cara_cracha::tokens::{CriarToken, Restricao, TipoRestricao};\n-\n-        let dias = expires_in_days.unwrap_or(DEFAULT_EXPIRY_DAYS);\n-        let criado = self\n-            .tokens\n-            .lock()\n-            .unwrap()\n-            .criar(CriarToken {\n-                dona: user_id.to_string(),\n-                nome: name.to_string(),\n-                escopos: vec![scope.as_str().to_string()],\n-                restricoes: groups\n-                    .iter()\n-                    .map(|g| Restricao {\n-                        tipo: TipoRestricao::Grupo,\n-                        valor: g.clone(),\n-                    })\n-                    .collect(),\n-                validade_dias: u32::try_from(dias).unwrap_or(u32::MAX),\n-            })\n-            .map_err(Self::erro_token)?;\n-        Ok(CreatedServiceToken {\n-            id: criado.info.id,\n-            token: criado.token,\n-            expires_at: criado.info.expira_em,\n-        })\n+        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Valida um token pelo hash, checando revogação e expiração.\n     pub fn verify_service_token(\n         &self,\n         raw_token: &str,\n     ) -> Option<crate::service_tokens::VerifiedServiceToken> {\n         use cara_cracha::tokens::Verificacao;\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::create_service_token",
+      "return_type": "-> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1488
+        },
+        "start": {
+          "column": 5,
+          "line": 1451
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1461:9: replace Database::create_service_token -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> with Ok(Default::default())",
+    "package": "mocambo",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 1487
+      },
+      "start": {
+        "column": 9,
+        "line": 1461
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with None\n@@ -1487,22 +1487,17 @@\n         })\n     }\n \n     /// Valida um token pelo hash, checando revogação e expiração.\n     pub fn verify_service_token(\n         &self,\n         raw_token: &str,\n     ) -> Option<crate::service_tokens::VerifiedServiceToken> {\n-        use cara_cracha::tokens::Verificacao;\n-\n-        match self.tokens.lock().unwrap().verificar(raw_token) {\n-            Ok(Verificacao::Valido(verificado)) => Some(crate::tokens::para_verified(&verificado)),\n-            _ => None,\n-        }\n+        None /* ~ changed by cargo-mutants ~ */\n     }\n \n     pub fn list_service_tokens(\n         &self,\n         user_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {\n         let lista = self\n             .tokens\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::verify_service_token",
+      "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1501
+        },
+        "start": {
+          "column": 5,
+          "line": 1490
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with None",
+    "package": "mocambo",
+    "replacement": "None",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 1500
+      },
+      "start": {
+        "column": 9,
+        "line": 1495
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with Some(Default::default())\n@@ -1487,22 +1487,17 @@\n         })\n     }\n \n     /// Valida um token pelo hash, checando revogação e expiração.\n     pub fn verify_service_token(\n         &self,\n         raw_token: &str,\n     ) -> Option<crate::service_tokens::VerifiedServiceToken> {\n-        use cara_cracha::tokens::Verificacao;\n-\n-        match self.tokens.lock().unwrap().verificar(raw_token) {\n-            Ok(Verificacao::Valido(verificado)) => Some(crate::tokens::para_verified(&verificado)),\n-            _ => None,\n-        }\n+        Some(Default::default()) /* ~ changed by cargo-mutants ~ */\n     }\n \n     pub fn list_service_tokens(\n         &self,\n         user_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {\n         let lista = self\n             .tokens\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::verify_service_token",
+      "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1501
+        },
+        "start": {
+          "column": 5,
+          "line": 1490
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with Some(Default::default())",
+    "package": "mocambo",
+    "replacement": "Some(Default::default())",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 1500
+      },
+      "start": {
+        "column": 9,
+        "line": 1495
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ delete match arm Ok(Verificacao::Valido(verificado)) in Database::verify_service_token\n@@ -1490,17 +1490,17 @@\n     /// Valida um token pelo hash, checando revogação e expiração.\n     pub fn verify_service_token(\n         &self,\n         raw_token: &str,\n     ) -> Option<crate::service_tokens::VerifiedServiceToken> {\n         use cara_cracha::tokens::Verificacao;\n \n         match self.tokens.lock().unwrap().verificar(raw_token) {\n-            Ok(Verificacao::Valido(verificado)) => Some(crate::tokens::para_verified(&verificado)),\n+             /* ~ changed by cargo-mutants ~ */\n             _ => None,\n         }\n     }\n \n     pub fn list_service_tokens(\n         &self,\n         user_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::verify_service_token",
+      "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1501
+        },
+        "start": {
+          "column": 5,
+          "line": 1490
+        }
+      }
+    },
+    "genre": "MatchArm",
+    "name": "src/db/mod.rs:1498:13: delete match arm Ok(Verificacao::Valido(verificado)) in Database::verify_service_token",
+    "package": "mocambo",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 100,
+        "line": 1498
+      },
+      "start": {
+        "column": 13,
+        "line": 1498
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![])\n@@ -1499,23 +1499,17 @@\n             _ => None,\n         }\n     }\n \n     pub fn list_service_tokens(\n         &self,\n         user_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {\n-        let lista = self\n-            .tokens\n-            .lock()\n-            .unwrap()\n-            .listar(user_id)\n-            .map_err(Self::erro_token)?;\n-        Ok(lista.iter().map(crate::tokens::para_info).collect())\n+        Ok(vec![]) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Revoga um token da usuária. Retorna `false` se ele não existir.\n     pub fn revoke_service_token(\n         &self,\n         user_id: &str,\n         token_id: &str,\n     ) -> Result<bool, rusqlite::Error> {\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::list_service_tokens",
+      "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1514
+        },
+        "start": {
+          "column": 5,
+          "line": 1503
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![])",
+    "package": "mocambo",
+    "replacement": "Ok(vec![])",
+    "span": {
+      "end": {
+        "column": 65,
+        "line": 1513
+      },
+      "start": {
+        "column": 9,
+        "line": 1507
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![Default::default()])\n@@ -1499,23 +1499,17 @@\n             _ => None,\n         }\n     }\n \n     pub fn list_service_tokens(\n         &self,\n         user_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {\n-        let lista = self\n-            .tokens\n-            .lock()\n-            .unwrap()\n-            .listar(user_id)\n-            .map_err(Self::erro_token)?;\n-        Ok(lista.iter().map(crate::tokens::para_info).collect())\n+        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Revoga um token da usuária. Retorna `false` se ele não existir.\n     pub fn revoke_service_token(\n         &self,\n         user_id: &str,\n         token_id: &str,\n     ) -> Result<bool, rusqlite::Error> {\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::list_service_tokens",
+      "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1514
+        },
+        "start": {
+          "column": 5,
+          "line": 1503
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![Default::default()])",
+    "package": "mocambo",
+    "replacement": "Ok(vec![Default::default()])",
+    "span": {
+      "end": {
+        "column": 65,
+        "line": 1513
+      },
+      "start": {
+        "column": 9,
+        "line": 1507
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(true)\n@@ -1514,23 +1514,17 @@\n     }\n \n     /// Revoga um token da usuária. Retorna `false` se ele não existir.\n     pub fn revoke_service_token(\n         &self,\n         user_id: &str,\n         token_id: &str,\n     ) -> Result<bool, rusqlite::Error> {\n-        use cara_cracha::tokens::ErroToken;\n-\n-        match self.tokens.lock().unwrap().revogar(user_id, token_id) {\n-            Ok(()) => Ok(true),\n-            Err(ErroToken::NaoEncontrado) => Ok(false),\n-            Err(e) => Err(Self::erro_token(e)),\n-        }\n+        Ok(true) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Registra um acesso autenticado por token: auditoria (rota e\n     /// alvo, nunca conteúdo, nunca o token) e marca do último uso,\n     /// pelo núcleo da crate.\n     pub fn registrar_acesso_service_token(\n         &self,\n         verified: &crate::service_tokens::VerifiedServiceToken,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::revoke_service_token",
+      "return_type": "-> Result<bool, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1529
+        },
+        "start": {
+          "column": 5,
+          "line": 1516
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(true)",
+    "package": "mocambo",
+    "replacement": "Ok(true)",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 1528
+      },
+      "start": {
+        "column": 9,
+        "line": 1522
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(false)\n@@ -1514,23 +1514,17 @@\n     }\n \n     /// Revoga um token da usuária. Retorna `false` se ele não existir.\n     pub fn revoke_service_token(\n         &self,\n         user_id: &str,\n         token_id: &str,\n     ) -> Result<bool, rusqlite::Error> {\n-        use cara_cracha::tokens::ErroToken;\n-\n-        match self.tokens.lock().unwrap().revogar(user_id, token_id) {\n-            Ok(()) => Ok(true),\n-            Err(ErroToken::NaoEncontrado) => Ok(false),\n-            Err(e) => Err(Self::erro_token(e)),\n-        }\n+        Ok(false) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Registra um acesso autenticado por token: auditoria (rota e\n     /// alvo, nunca conteúdo, nunca o token) e marca do último uso,\n     /// pelo núcleo da crate.\n     pub fn registrar_acesso_service_token(\n         &self,\n         verified: &crate::service_tokens::VerifiedServiceToken,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::revoke_service_token",
+      "return_type": "-> Result<bool, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1529
+        },
+        "start": {
+          "column": 5,
+          "line": 1516
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(false)",
+    "package": "mocambo",
+    "replacement": "Ok(false)",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 1528
+      },
+      "start": {
+        "column": 9,
+        "line": 1522
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::registrar_acesso_service_token -> Result<(), rusqlite::Error> with Ok(())\n@@ -1532,21 +1532,17 @@\n     /// alvo, nunca conteúdo, nunca o token) e marca do último uso,\n     /// pelo núcleo da crate.\n     pub fn registrar_acesso_service_token(\n         &self,\n         verified: &crate::service_tokens::VerifiedServiceToken,\n         route: &str,\n         target: Option<&str>,\n     ) -> Result<(), rusqlite::Error> {\n-        self.tokens\n-            .lock()\n-            .unwrap()\n-            .registrar_acesso(&crate::tokens::de_verified(verified), route, target)\n-            .map_err(Self::erro_token)\n+        Ok(()) /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Registra um fato avulso na auditoria de um token (criação e\n     /// revogação pela gestão), pelo gancho do núcleo da crate.\n     pub fn audit_service_token_access(\n         &self,\n         token_id: &str,\n         route: &str,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::registrar_acesso_service_token",
+      "return_type": "-> Result<(), rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1545
+        },
+        "start": {
+          "column": 5,
+          "line": 1531
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1540:9: replace Database::registrar_acesso_service_token -> Result<(), rusqlite::Error> with Ok(())",
+    "package": "mocambo",
+    "replacement": "Ok(())",
+    "span": {
+      "end": {
+        "column": 39,
+        "line": 1544
+      },
+      "start": {
+        "column": 9,
+        "line": 1540
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::audit_service_token_access -> Result<(), rusqlite::Error> with Ok(())\n@@ -1547,21 +1547,17 @@\n     /// Registra um fato avulso na auditoria de um token (criação e\n     /// revogação pela gestão), pelo gancho do núcleo da crate.\n     pub fn audit_service_token_access(\n         &self,\n         token_id: &str,\n         route: &str,\n         target: Option<&str>,\n     ) -> Result<(), rusqlite::Error> {\n-        self.tokens\n-            .lock()\n-            .unwrap()\n-            .registrar_auditoria(token_id, route, target)\n-            .map_err(Self::erro_token)\n+        Ok(()) /* ~ changed by cargo-mutants ~ */\n     }\n \n     pub fn list_service_token_audit(\n         &self,\n         token_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {\n         use crate::service_tokens::ServiceTokenAuditEntry;\n \n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::audit_service_token_access",
+      "return_type": "-> Result<(), rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1560
+        },
+        "start": {
+          "column": 5,
+          "line": 1547
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1555:9: replace Database::audit_service_token_access -> Result<(), rusqlite::Error> with Ok(())",
+    "package": "mocambo",
+    "replacement": "Ok(())",
+    "span": {
+      "end": {
+        "column": 39,
+        "line": 1559
+      },
+      "start": {
+        "column": 9,
+        "line": 1555
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::list_service_token_audit -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> with Ok(vec![])\n@@ -1558,34 +1558,17 @@\n             .registrar_auditoria(token_id, route, target)\n             .map_err(Self::erro_token)\n     }\n \n     pub fn list_service_token_audit(\n         &self,\n         token_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {\n-        use crate::service_tokens::ServiceTokenAuditEntry;\n-\n-        let registros = self\n-            .tokens\n-            .lock()\n-            .unwrap()\n-            .auditoria(token_id)\n-            .map_err(Self::erro_token)?;\n-        Ok(registros\n-            .into_iter()\n-            .map(|r| ServiceTokenAuditEntry {\n-                id: r.id as i64,\n-                token_id: r.token_id,\n-                route: r.rota,\n-                target: r.alvo,\n-                created_at: r.em,\n-            })\n-            .collect())\n+        Ok(vec![]) /* ~ changed by cargo-mutants ~ */\n     }\n \n     // --- Sync seletivo (#59): pastas fixadas por usuária/dispositivo ---\n \n     pub fn pin_folder(\n         &self,\n         user_id: &str,\n         device_id: &str,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::list_service_token_audit",
+      "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1584
+        },
+        "start": {
+          "column": 5,
+          "line": 1562
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1566:9: replace Database::list_service_token_audit -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> with Ok(vec![])",
+    "package": "mocambo",
+    "replacement": "Ok(vec![])",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 1583
+      },
+      "start": {
+        "column": 9,
+        "line": 1566
+      }
+    }
+  },
+  {
+    "diff": "--- src/db/mod.rs\n+++ replace Database::list_service_token_audit -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> with Ok(vec![Default::default()])\n@@ -1558,34 +1558,17 @@\n             .registrar_auditoria(token_id, route, target)\n             .map_err(Self::erro_token)\n     }\n \n     pub fn list_service_token_audit(\n         &self,\n         token_id: &str,\n     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {\n-        use crate::service_tokens::ServiceTokenAuditEntry;\n-\n-        let registros = self\n-            .tokens\n-            .lock()\n-            .unwrap()\n-            .auditoria(token_id)\n-            .map_err(Self::erro_token)?;\n-        Ok(registros\n-            .into_iter()\n-            .map(|r| ServiceTokenAuditEntry {\n-                id: r.id as i64,\n-                token_id: r.token_id,\n-                route: r.rota,\n-                target: r.alvo,\n-                created_at: r.em,\n-            })\n-            .collect())\n+        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */\n     }\n \n     // --- Sync seletivo (#59): pastas fixadas por usuária/dispositivo ---\n \n     pub fn pin_folder(\n         &self,\n         user_id: &str,\n         device_id: &str,\n",
+    "file": "src/db/mod.rs",
+    "function": {
+      "function_name": "Database::list_service_token_audit",
+      "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 1584
+        },
+        "start": {
+          "column": 5,
+          "line": 1562
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/db/mod.rs:1566:9: replace Database::list_service_token_audit -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> with Ok(vec![Default::default()])",
+    "package": "mocambo",
+    "replacement": "Ok(vec![Default::default()])",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 1583
+      },
+      "start": {
+        "column": 9,
+        "line": 1566
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace catalogo_mocambo -> Catalogo with Default::default()\n@@ -29,40 +29,17 @@\n /// Prefixo dos tokens do Mocambo, herdado do #49.\n pub const PREFIXO: &str = crate::service_tokens::SERVICE_TOKEN_PREFIX;\n \n /// Catálogo de escopos do Mocambo, publicado em\n /// `GET /api/service-tokens/catalog`. Os ids são os escopos reais\n /// do #49 (`read`/`rw`): renomear quebraria os tokens emitidos e\n /// a checagem de escopo da autenticação (decisão no contrato).\n pub fn catalogo_mocambo() -> Catalogo {\n-    Catalogo::novo(\n-        \"mocambo\",\n-        vec![\n-            Escopo {\n-                id: \"read\".to_string(),\n-                rotulo: \"Leitura\".to_string(),\n-                descricao: \"Permite listar, buscar e baixar arquivos do espaço da usuária \\\n-                            e das pastas compartilhadas com ela, sem alterar nada.\"\n-                    .to_string(),\n-                risco: Risco::Leitura,\n-                restricoes: vec![TipoRestricao::Grupo],\n-            },\n-            Escopo {\n-                id: \"rw\".to_string(),\n-                rotulo: \"Leitura e escrita\".to_string(),\n-                descricao: \"Permite tudo do escopo de leitura e também enviar, alterar e \\\n-                            apagar arquivos dentro do mesmo espaço.\"\n-                    .to_string(),\n-                risco: Risco::Escrita,\n-                restricoes: vec![TipoRestricao::Grupo],\n-            },\n-        ],\n-    )\n-    .expect(\"catálogo do Mocambo é válido por construção\")\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Configuração do serviço adotante: prefixo + catálogo.\n pub fn config_mocambo() -> ConfigServico {\n     ConfigServico::nova(PREFIXO, catalogo_mocambo())\n         .expect(\"configuração do Mocambo é válida por construção\")\n }\n \n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "catalogo_mocambo",
+      "return_type": "-> Catalogo",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 61
+        },
+        "start": {
+          "column": 1,
+          "line": 32
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:37:5: replace catalogo_mocambo -> Catalogo with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 59,
+        "line": 60
+      },
+      "start": {
+        "column": 5,
+        "line": 37
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace config_mocambo -> ConfigServico with Default::default()\n@@ -57,18 +57,17 @@\n             },\n         ],\n     )\n     .expect(\"catálogo do Mocambo é válido por construção\")\n }\n \n /// Configuração do serviço adotante: prefixo + catálogo.\n pub fn config_mocambo() -> ConfigServico {\n-    ConfigServico::nova(PREFIXO, catalogo_mocambo())\n-        .expect(\"configuração do Mocambo é válida por construção\")\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Abre a loja da crate no arquivo dado (o banco do app): o\n /// esquema `cara_cracha_*` é aplicado pela própria loja.\n pub fn abrir_loja(caminho: &Path) -> Result<LojaSqlite, ErroLoja> {\n     LojaSqlite::abrir(caminho)\n }\n \n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "config_mocambo",
+      "return_type": "-> ConfigServico",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 67
+        },
+        "start": {
+          "column": 1,
+          "line": 63
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:65:5: replace config_mocambo -> ConfigServico with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 67,
+        "line": 66
+      },
+      "start": {
+        "column": 5,
+        "line": 65
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace abrir_loja -> Result<LojaSqlite, ErroLoja> with Ok(Default::default())\n@@ -64,17 +64,17 @@\n pub fn config_mocambo() -> ConfigServico {\n     ConfigServico::nova(PREFIXO, catalogo_mocambo())\n         .expect(\"configuração do Mocambo é válida por construção\")\n }\n \n /// Abre a loja da crate no arquivo dado (o banco do app): o\n /// esquema `cara_cracha_*` é aplicado pela própria loja.\n pub fn abrir_loja(caminho: &Path) -> Result<LojaSqlite, ErroLoja> {\n-    LojaSqlite::abrir(caminho)\n+    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n \n /// Monta o serviço de tokens sobre a loja, com a entropia e o\n /// relógio do sistema.\n pub fn montar_servico(loja: LojaSqlite) -> ServicoCompartilhado {\n     Arc::new(Mutex::new(ServicoTokens::novo(\n         config_mocambo(),\n         loja,\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "abrir_loja",
+      "return_type": "-> Result<LojaSqlite, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 73
+        },
+        "start": {
+          "column": 1,
+          "line": 69
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:72:5: replace abrir_loja -> Result<LojaSqlite, ErroLoja> with Ok(Default::default())",
+    "package": "mocambo",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 31,
+        "line": 72
+      },
+      "start": {
+        "column": 5,
+        "line": 72
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace montar_servico -> ServicoCompartilhado with Default::default()\n@@ -70,22 +70,17 @@\n /// esquema `cara_cracha_*` é aplicado pela própria loja.\n pub fn abrir_loja(caminho: &Path) -> Result<LojaSqlite, ErroLoja> {\n     LojaSqlite::abrir(caminho)\n }\n \n /// Monta o serviço de tokens sobre a loja, com a entropia e o\n /// relógio do sistema.\n pub fn montar_servico(loja: LojaSqlite) -> ServicoCompartilhado {\n-    Arc::new(Mutex::new(ServicoTokens::novo(\n-        config_mocambo(),\n-        loja,\n-        EntropiaSO,\n-        RelogioSistema,\n-    )))\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Migração zero dos tokens legados (#49/#110) para a loja da\n /// crate, pela porta `LojaTokens`: cada linha de `service_tokens`\n /// vira um registro da crate (o escopo vira a lista de escopos; os\n /// `groups` viram restrições do tipo `grupo`) e a auditoria do\n /// token em `service_token_audit` é copiada junto. Idempotente:\n /// token já presente na loja (id ou hash) é pulado, com a\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "montar_servico",
+      "return_type": "-> ServicoCompartilhado",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 84
+        },
+        "start": {
+          "column": 1,
+          "line": 75
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:78:5: replace montar_servico -> ServicoCompartilhado with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 83
+      },
+      "start": {
+        "column": 5,
+        "line": 78
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace migrar_legado -> Result<u32, ErroLoja> with Ok(0)\n@@ -88,116 +88,17 @@\n /// vira um registro da crate (o escopo vira a lista de escopos; os\n /// `groups` viram restrições do tipo `grupo`) e a auditoria do\n /// token em `service_token_audit` é copiada junto. Idempotente:\n /// token já presente na loja (id ou hash) é pulado, com a\n /// auditoria dele. Linhas com escopo fora de `read`/`rw` eram\n /// mortas no modelo antigo (a verificação as recusava) e não\n /// migram. As tabelas legadas ficam intactas; nada mais as lê.\n pub fn migrar_legado(conn: &rusqlite::Connection, loja: &mut LojaSqlite) -> Result<u32, ErroLoja> {\n-    let tem_tabela: bool = conn\n-        .query_row(\n-            \"SELECT COUNT(*) > 0 FROM sqlite_master\n-             WHERE type = 'table' AND name = 'service_tokens'\",\n-            [],\n-            |row| row.get(0),\n-        )\n-        .map_err(|e| ErroLoja(format!(\"consultando a tabela legada: {e}\")))?;\n-    if !tem_tabela {\n-        return Ok(0);\n-    }\n-\n-    let mut stmt = conn\n-        .prepare(\n-            \"SELECT id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked\n-             FROM service_tokens ORDER BY created_at ASC, rowid ASC\",\n-        )\n-        .map_err(|e| ErroLoja(format!(\"preparando a leitura do legado: {e}\")))?;\n-    let legados = stmt\n-        .query_map([], |row| {\n-            Ok((\n-                row.get::<_, String>(0)?,\n-                row.get::<_, String>(1)?,\n-                row.get::<_, String>(2)?,\n-                row.get::<_, String>(3)?,\n-                row.get::<_, String>(4)?,\n-                row.get::<_, String>(5)?,\n-                row.get::<_, i64>(6)?,\n-                row.get::<_, i64>(7)?,\n-                row.get::<_, i64>(8)?,\n-            ))\n-        })\n-        .map_err(|e| ErroLoja(format!(\"lendo os tokens legados: {e}\")))?;\n-\n-    let mut migrados = 0u32;\n-    for legado in legados {\n-        let (id, user_id, nome, escopo, groups, hash, criado_em, expira_em, revogado) =\n-            legado.map_err(|e| ErroLoja(format!(\"lendo um token legado: {e}\")))?;\n-        if ServiceTokenScope::from_db(&escopo).is_none() {\n-            continue;\n-        }\n-        let registro = RegistroToken {\n-            id: id.clone(),\n-            dona: user_id,\n-            nome,\n-            escopos: vec![escopo],\n-            restricoes: groups\n-                .split(',')\n-                .map(str::trim)\n-                .filter(|s| !s.is_empty())\n-                .map(|g| Restricao {\n-                    tipo: TipoRestricao::Grupo,\n-                    valor: g.to_string(),\n-                })\n-                .collect(),\n-            hash,\n-            criado_em,\n-            expira_em,\n-            revogado: revogado != 0,\n-            ultimo_uso: None,\n-        };\n-        if loja.inserir(&registro).is_err() {\n-            // Já está na loja (migração anterior ou token atual\n-            // com o mesmo id/hash): pular sem duplicar auditoria.\n-            continue;\n-        }\n-        migrados += 1;\n-\n-        let tem_auditoria: bool = conn\n-            .query_row(\n-                \"SELECT COUNT(*) > 0 FROM sqlite_master\n-                 WHERE type = 'table' AND name = 'service_token_audit'\",\n-                [],\n-                |row| row.get(0),\n-            )\n-            .map_err(|e| ErroLoja(format!(\"consultando a auditoria legada: {e}\")))?;\n-        if tem_auditoria {\n-            let mut stmt_audit = conn\n-                .prepare(\n-                    \"SELECT route, target, created_at FROM service_token_audit\n-                     WHERE token_id = ?1 ORDER BY id ASC\",\n-                )\n-                .map_err(|e| ErroLoja(format!(\"preparando a auditoria legada: {e}\")))?;\n-            let entradas = stmt_audit\n-                .query_map(rusqlite::params![id], |row| {\n-                    Ok((\n-                        row.get::<_, String>(0)?,\n-                        row.get::<_, Option<String>>(1)?,\n-                        row.get::<_, i64>(2)?,\n-                    ))\n-                })\n-                .map_err(|e| ErroLoja(format!(\"lendo a auditoria legada: {e}\")))?;\n-            for entrada in entradas {\n-                let (rota, alvo, em) =\n-                    entrada.map_err(|e| ErroLoja(format!(\"lendo uma auditoria legada: {e}\")))?;\n-                loja.registrar_auditoria(&id, &rota, alvo.as_deref(), em)?;\n-            }\n-        }\n-    }\n-    Ok(migrados)\n+    Ok(0) /* ~ changed by cargo-mutants ~ */\n }\n \n /// Guarda herdada do #110 sobre as rotas da crate: cabeçalho\n /// `Remote-*` só vale vindo de proxy confiável (a mesma regra do\n /// `extract_identity` nas demais rotas). Sem cabeçalho, a\n /// requisição segue — quem exige sessão são as rotas da crate.\n async fn guarda_proxy_confiavel(\n     axum::extract::State(cidrs): axum::extract::State<Vec<String>>,\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:96:5: replace migrar_legado -> Result<u32, ErroLoja> with Ok(0)",
+    "package": "mocambo",
+    "replacement": "Ok(0)",
+    "span": {
+      "end": {
+        "column": 17,
+        "line": 195
+      },
+      "start": {
+        "column": 5,
+        "line": 96
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace migrar_legado -> Result<u32, ErroLoja> with Ok(1)\n@@ -88,116 +88,17 @@\n /// vira um registro da crate (o escopo vira a lista de escopos; os\n /// `groups` viram restrições do tipo `grupo`) e a auditoria do\n /// token em `service_token_audit` é copiada junto. Idempotente:\n /// token já presente na loja (id ou hash) é pulado, com a\n /// auditoria dele. Linhas com escopo fora de `read`/`rw` eram\n /// mortas no modelo antigo (a verificação as recusava) e não\n /// migram. As tabelas legadas ficam intactas; nada mais as lê.\n pub fn migrar_legado(conn: &rusqlite::Connection, loja: &mut LojaSqlite) -> Result<u32, ErroLoja> {\n-    let tem_tabela: bool = conn\n-        .query_row(\n-            \"SELECT COUNT(*) > 0 FROM sqlite_master\n-             WHERE type = 'table' AND name = 'service_tokens'\",\n-            [],\n-            |row| row.get(0),\n-        )\n-        .map_err(|e| ErroLoja(format!(\"consultando a tabela legada: {e}\")))?;\n-    if !tem_tabela {\n-        return Ok(0);\n-    }\n-\n-    let mut stmt = conn\n-        .prepare(\n-            \"SELECT id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked\n-             FROM service_tokens ORDER BY created_at ASC, rowid ASC\",\n-        )\n-        .map_err(|e| ErroLoja(format!(\"preparando a leitura do legado: {e}\")))?;\n-    let legados = stmt\n-        .query_map([], |row| {\n-            Ok((\n-                row.get::<_, String>(0)?,\n-                row.get::<_, String>(1)?,\n-                row.get::<_, String>(2)?,\n-                row.get::<_, String>(3)?,\n-                row.get::<_, String>(4)?,\n-                row.get::<_, String>(5)?,\n-                row.get::<_, i64>(6)?,\n-                row.get::<_, i64>(7)?,\n-                row.get::<_, i64>(8)?,\n-            ))\n-        })\n-        .map_err(|e| ErroLoja(format!(\"lendo os tokens legados: {e}\")))?;\n-\n-    let mut migrados = 0u32;\n-    for legado in legados {\n-        let (id, user_id, nome, escopo, groups, hash, criado_em, expira_em, revogado) =\n-            legado.map_err(|e| ErroLoja(format!(\"lendo um token legado: {e}\")))?;\n-        if ServiceTokenScope::from_db(&escopo).is_none() {\n-            continue;\n-        }\n-        let registro = RegistroToken {\n-            id: id.clone(),\n-            dona: user_id,\n-            nome,\n-            escopos: vec![escopo],\n-            restricoes: groups\n-                .split(',')\n-                .map(str::trim)\n-                .filter(|s| !s.is_empty())\n-                .map(|g| Restricao {\n-                    tipo: TipoRestricao::Grupo,\n-                    valor: g.to_string(),\n-                })\n-                .collect(),\n-            hash,\n-            criado_em,\n-            expira_em,\n-            revogado: revogado != 0,\n-            ultimo_uso: None,\n-        };\n-        if loja.inserir(&registro).is_err() {\n-            // Já está na loja (migração anterior ou token atual\n-            // com o mesmo id/hash): pular sem duplicar auditoria.\n-            continue;\n-        }\n-        migrados += 1;\n-\n-        let tem_auditoria: bool = conn\n-            .query_row(\n-                \"SELECT COUNT(*) > 0 FROM sqlite_master\n-                 WHERE type = 'table' AND name = 'service_token_audit'\",\n-                [],\n-                |row| row.get(0),\n-            )\n-            .map_err(|e| ErroLoja(format!(\"consultando a auditoria legada: {e}\")))?;\n-        if tem_auditoria {\n-            let mut stmt_audit = conn\n-                .prepare(\n-                    \"SELECT route, target, created_at FROM service_token_audit\n-                     WHERE token_id = ?1 ORDER BY id ASC\",\n-                )\n-                .map_err(|e| ErroLoja(format!(\"preparando a auditoria legada: {e}\")))?;\n-            let entradas = stmt_audit\n-                .query_map(rusqlite::params![id], |row| {\n-                    Ok((\n-                        row.get::<_, String>(0)?,\n-                        row.get::<_, Option<String>>(1)?,\n-                        row.get::<_, i64>(2)?,\n-                    ))\n-                })\n-                .map_err(|e| ErroLoja(format!(\"lendo a auditoria legada: {e}\")))?;\n-            for entrada in entradas {\n-                let (rota, alvo, em) =\n-                    entrada.map_err(|e| ErroLoja(format!(\"lendo uma auditoria legada: {e}\")))?;\n-                loja.registrar_auditoria(&id, &rota, alvo.as_deref(), em)?;\n-            }\n-        }\n-    }\n-    Ok(migrados)\n+    Ok(1) /* ~ changed by cargo-mutants ~ */\n }\n \n /// Guarda herdada do #110 sobre as rotas da crate: cabeçalho\n /// `Remote-*` só vale vindo de proxy confiável (a mesma regra do\n /// `extract_identity` nas demais rotas). Sem cabeçalho, a\n /// requisição segue — quem exige sessão são as rotas da crate.\n async fn guarda_proxy_confiavel(\n     axum::extract::State(cidrs): axum::extract::State<Vec<String>>,\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:96:5: replace migrar_legado -> Result<u32, ErroLoja> with Ok(1)",
+    "package": "mocambo",
+    "replacement": "Ok(1)",
+    "span": {
+      "end": {
+        "column": 17,
+        "line": 195
+      },
+      "start": {
+        "column": 5,
+        "line": 96
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ delete ! in migrar_legado\n@@ -96,17 +96,17 @@\n     let tem_tabela: bool = conn\n         .query_row(\n             \"SELECT COUNT(*) > 0 FROM sqlite_master\n              WHERE type = 'table' AND name = 'service_tokens'\",\n             [],\n             |row| row.get(0),\n         )\n         .map_err(|e| ErroLoja(format!(\"consultando a tabela legada: {e}\")))?;\n-    if !tem_tabela {\n+    if  /* ~ changed by cargo-mutants ~ */tem_tabela {\n         return Ok(0);\n     }\n \n     let mut stmt = conn\n         .prepare(\n             \"SELECT id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked\n              FROM service_tokens ORDER BY created_at ASC, rowid ASC\",\n         )\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/tokens.rs:104:8: delete ! in migrar_legado",
+    "package": "mocambo",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 9,
+        "line": 104
+      },
+      "start": {
+        "column": 8,
+        "line": 104
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ delete ! in migrar_legado\n@@ -137,17 +137,17 @@\n         let registro = RegistroToken {\n             id: id.clone(),\n             dona: user_id,\n             nome,\n             escopos: vec![escopo],\n             restricoes: groups\n                 .split(',')\n                 .map(str::trim)\n-                .filter(|s| !s.is_empty())\n+                .filter(|s|  /* ~ changed by cargo-mutants ~ */s.is_empty())\n                 .map(|g| Restricao {\n                     tipo: TipoRestricao::Grupo,\n                     valor: g.to_string(),\n                 })\n                 .collect(),\n             hash,\n             criado_em,\n             expira_em,\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/tokens.rs:145:29: delete ! in migrar_legado",
+    "package": "mocambo",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 30,
+        "line": 145
+      },
+      "start": {
+        "column": 29,
+        "line": 145
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace != with == in migrar_legado\n@@ -146,17 +146,17 @@\n                 .map(|g| Restricao {\n                     tipo: TipoRestricao::Grupo,\n                     valor: g.to_string(),\n                 })\n                 .collect(),\n             hash,\n             criado_em,\n             expira_em,\n-            revogado: revogado != 0,\n+            revogado: revogado == /* ~ changed by cargo-mutants ~ */ 0,\n             ultimo_uso: None,\n         };\n         if loja.inserir(&registro).is_err() {\n             // Já está na loja (migração anterior ou token atual\n             // com o mesmo id/hash): pular sem duplicar auditoria.\n             continue;\n         }\n         migrados += 1;\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:154:32: replace != with == in migrar_legado",
+    "package": "mocambo",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 34,
+        "line": 154
+      },
+      "start": {
+        "column": 32,
+        "line": 154
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace += with -= in migrar_legado\n@@ -154,17 +154,17 @@\n             revogado: revogado != 0,\n             ultimo_uso: None,\n         };\n         if loja.inserir(&registro).is_err() {\n             // Já está na loja (migração anterior ou token atual\n             // com o mesmo id/hash): pular sem duplicar auditoria.\n             continue;\n         }\n-        migrados += 1;\n+        migrados -= /* ~ changed by cargo-mutants ~ */ 1;\n \n         let tem_auditoria: bool = conn\n             .query_row(\n                 \"SELECT COUNT(*) > 0 FROM sqlite_master\n                  WHERE type = 'table' AND name = 'service_token_audit'\",\n                 [],\n                 |row| row.get(0),\n             )\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:162:18: replace += with -= in migrar_legado",
+    "package": "mocambo",
+    "replacement": "-=",
+    "span": {
+      "end": {
+        "column": 20,
+        "line": 162
+      },
+      "start": {
+        "column": 18,
+        "line": 162
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace += with *= in migrar_legado\n@@ -154,17 +154,17 @@\n             revogado: revogado != 0,\n             ultimo_uso: None,\n         };\n         if loja.inserir(&registro).is_err() {\n             // Já está na loja (migração anterior ou token atual\n             // com o mesmo id/hash): pular sem duplicar auditoria.\n             continue;\n         }\n-        migrados += 1;\n+        migrados *= /* ~ changed by cargo-mutants ~ */ 1;\n \n         let tem_auditoria: bool = conn\n             .query_row(\n                 \"SELECT COUNT(*) > 0 FROM sqlite_master\n                  WHERE type = 'table' AND name = 'service_token_audit'\",\n                 [],\n                 |row| row.get(0),\n             )\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "migrar_legado",
+      "return_type": "-> Result<u32, ErroLoja>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 196
+        },
+        "start": {
+          "column": 1,
+          "line": 86
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:162:18: replace += with *= in migrar_legado",
+    "package": "mocambo",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 20,
+        "line": 162
+      },
+      "start": {
+        "column": 18,
+        "line": 162
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace guarda_proxy_confiavel -> axum::response::Response with Default::default()\n@@ -199,31 +199,17 @@\n /// `Remote-*` só vale vindo de proxy confiável (a mesma regra do\n /// `extract_identity` nas demais rotas). Sem cabeçalho, a\n /// requisição segue — quem exige sessão são as rotas da crate.\n async fn guarda_proxy_confiavel(\n     axum::extract::State(cidrs): axum::extract::State<Vec<String>>,\n     req: axum::extract::Request,\n     next: axum::middleware::Next,\n ) -> axum::response::Response {\n-    use axum::response::IntoResponse;\n-    let tem_remoto = [\"remote-user\", \"remote-groups\"]\n-        .iter()\n-        .any(|nome| req.headers().get(*nome).is_some_and(|v| !v.is_empty()));\n-    if tem_remoto {\n-        let ip = peer_ip_from_extensions(req.extensions());\n-        if !is_ip_in_cidrs(ip, &cidrs) {\n-            return (\n-                axum::http::StatusCode::FORBIDDEN,\n-                \"Cabeçalho de proxy de origem não confiável\",\n-            )\n-                .into_response();\n-        }\n-    }\n-    next.run(req).await\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// As rotas de tokens da crate, prontas para mergear na raiz do\n /// roteador do Mocambo: página `/tokens`, API do contrato e\n /// catálogo, atrás da guarda de proxy confiável. O Mocambo não\n /// declara identidades de serviço gerenciáveis: cada usuária\n /// administra só os próprios tokens, como no #110.\n pub fn rotas_tokens(loja: LojaSqlite, trusted_proxy_cidrs: Vec<String>) -> axum::Router {\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "guarda_proxy_confiavel",
+      "return_type": "-> axum::response::Response",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 222
+        },
+        "start": {
+          "column": 1,
+          "line": 198
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:207:5: replace guarda_proxy_confiavel -> axum::response::Response with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 221
+      },
+      "start": {
+        "column": 5,
+        "line": 207
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ delete ! in guarda_proxy_confiavel\n@@ -202,17 +202,17 @@\n async fn guarda_proxy_confiavel(\n     axum::extract::State(cidrs): axum::extract::State<Vec<String>>,\n     req: axum::extract::Request,\n     next: axum::middleware::Next,\n ) -> axum::response::Response {\n     use axum::response::IntoResponse;\n     let tem_remoto = [\"remote-user\", \"remote-groups\"]\n         .iter()\n-        .any(|nome| req.headers().get(*nome).is_some_and(|v| !v.is_empty()));\n+        .any(|nome| req.headers().get(*nome).is_some_and(|v|  /* ~ changed by cargo-mutants ~ */v.is_empty()));\n     if tem_remoto {\n         let ip = peer_ip_from_extensions(req.extensions());\n         if !is_ip_in_cidrs(ip, &cidrs) {\n             return (\n                 axum::http::StatusCode::FORBIDDEN,\n                 \"Cabeçalho de proxy de origem não confiável\",\n             )\n                 .into_response();\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "guarda_proxy_confiavel",
+      "return_type": "-> axum::response::Response",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 222
+        },
+        "start": {
+          "column": 1,
+          "line": 198
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/tokens.rs:210:62: delete ! in guarda_proxy_confiavel",
+    "package": "mocambo",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 63,
+        "line": 210
+      },
+      "start": {
+        "column": 62,
+        "line": 210
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ delete ! in guarda_proxy_confiavel\n@@ -205,17 +205,17 @@\n     next: axum::middleware::Next,\n ) -> axum::response::Response {\n     use axum::response::IntoResponse;\n     let tem_remoto = [\"remote-user\", \"remote-groups\"]\n         .iter()\n         .any(|nome| req.headers().get(*nome).is_some_and(|v| !v.is_empty()));\n     if tem_remoto {\n         let ip = peer_ip_from_extensions(req.extensions());\n-        if !is_ip_in_cidrs(ip, &cidrs) {\n+        if  /* ~ changed by cargo-mutants ~ */is_ip_in_cidrs(ip, &cidrs) {\n             return (\n                 axum::http::StatusCode::FORBIDDEN,\n                 \"Cabeçalho de proxy de origem não confiável\",\n             )\n                 .into_response();\n         }\n     }\n     next.run(req).await\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "guarda_proxy_confiavel",
+      "return_type": "-> axum::response::Response",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 222
+        },
+        "start": {
+          "column": 1,
+          "line": 198
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/tokens.rs:213:12: delete ! in guarda_proxy_confiavel",
+    "package": "mocambo",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 213
+      },
+      "start": {
+        "column": 12,
+        "line": 213
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace rotas_tokens -> axum::Router with Default::default()\n@@ -222,22 +222,17 @@\n }\n \n /// As rotas de tokens da crate, prontas para mergear na raiz do\n /// roteador do Mocambo: página `/tokens`, API do contrato e\n /// catálogo, atrás da guarda de proxy confiável. O Mocambo não\n /// declara identidades de serviço gerenciáveis: cada usuária\n /// administra só os próprios tokens, como no #110.\n pub fn rotas_tokens(loja: LojaSqlite, trusted_proxy_cidrs: Vec<String>) -> axum::Router {\n-    let gestao = ConfigGestao::nova(Vec::new());\n-    let servico = ServicoTokens::novo(config_mocambo(), loja, EntropiaSO, RelogioSistema);\n-    axum_adapter::rotas(gestao, servico).layer(axum::middleware::from_fn_with_state(\n-        trusted_proxy_cidrs,\n-        guarda_proxy_confiavel,\n-    ))\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Traduz o token verificado da crate para o tipo interno do\n /// #49: escopo efetivo `rw` se a lista contém `rw`, senão `read`;\n /// grupos são as restrições do tipo `grupo`.\n pub fn para_verified(verificado: &TokenVerificado) -> VerifiedServiceToken {\n     VerifiedServiceToken {\n         id: verificado.id.clone(),\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "rotas_tokens",
+      "return_type": "-> axum::Router",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 236
+        },
+        "start": {
+          "column": 1,
+          "line": 224
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:230:5: replace rotas_tokens -> axum::Router with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 7,
+        "line": 235
+      },
+      "start": {
+        "column": 5,
+        "line": 230
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace para_verified -> VerifiedServiceToken with Default::default()\n@@ -234,31 +234,17 @@\n         guarda_proxy_confiavel,\n     ))\n }\n \n /// Traduz o token verificado da crate para o tipo interno do\n /// #49: escopo efetivo `rw` se a lista contém `rw`, senão `read`;\n /// grupos são as restrições do tipo `grupo`.\n pub fn para_verified(verificado: &TokenVerificado) -> VerifiedServiceToken {\n-    VerifiedServiceToken {\n-        id: verificado.id.clone(),\n-        user_id: verificado.dona.clone(),\n-        scope: if verificado.tem_escopo(\"rw\") {\n-            ServiceTokenScope::Rw\n-        } else {\n-            ServiceTokenScope::Read\n-        },\n-        groups: verificado\n-            .restricoes\n-            .iter()\n-            .filter(|r| r.tipo == TipoRestricao::Grupo)\n-            .map(|r| r.valor.clone())\n-            .collect(),\n-    }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Traduz o tipo interno para o verificado da crate (para\n /// registrar acesso com último uso pelo núcleo).\n pub fn de_verified(verified: &VerifiedServiceToken) -> TokenVerificado {\n     TokenVerificado {\n         id: verified.id.clone(),\n         dona: verified.user_id.clone(),\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "para_verified",
+      "return_type": "-> VerifiedServiceToken",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 257
+        },
+        "start": {
+          "column": 1,
+          "line": 238
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:242:5: replace para_verified -> VerifiedServiceToken with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 256
+      },
+      "start": {
+        "column": 5,
+        "line": 242
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace == with != in para_verified\n@@ -245,17 +245,17 @@\n         scope: if verificado.tem_escopo(\"rw\") {\n             ServiceTokenScope::Rw\n         } else {\n             ServiceTokenScope::Read\n         },\n         groups: verificado\n             .restricoes\n             .iter()\n-            .filter(|r| r.tipo == TipoRestricao::Grupo)\n+            .filter(|r| r.tipo != /* ~ changed by cargo-mutants ~ */ TipoRestricao::Grupo)\n             .map(|r| r.valor.clone())\n             .collect(),\n     }\n }\n \n /// Traduz o tipo interno para o verificado da crate (para\n /// registrar acesso com último uso pelo núcleo).\n pub fn de_verified(verified: &VerifiedServiceToken) -> TokenVerificado {\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "para_verified",
+      "return_type": "-> VerifiedServiceToken",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 257
+        },
+        "start": {
+          "column": 1,
+          "line": 238
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:253:32: replace == with != in para_verified",
+    "package": "mocambo",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 34,
+        "line": 253
+      },
+      "start": {
+        "column": 32,
+        "line": 253
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace de_verified -> TokenVerificado with Default::default()\n@@ -254,29 +254,17 @@\n             .map(|r| r.valor.clone())\n             .collect(),\n     }\n }\n \n /// Traduz o tipo interno para o verificado da crate (para\n /// registrar acesso com último uso pelo núcleo).\n pub fn de_verified(verified: &VerifiedServiceToken) -> TokenVerificado {\n-    TokenVerificado {\n-        id: verified.id.clone(),\n-        dona: verified.user_id.clone(),\n-        escopos: vec![verified.scope.as_str().to_string()],\n-        restricoes: verified\n-            .groups\n-            .iter()\n-            .map(|g| Restricao {\n-                tipo: TipoRestricao::Grupo,\n-                valor: g.clone(),\n-            })\n-            .collect(),\n-    }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Traduz os metadados da crate para o `ServiceTokenInfo`\n /// interno (a forma que a CLI imprime).\n pub fn para_info(info: &InfoToken) -> ServiceTokenInfo {\n     ServiceTokenInfo {\n         id: info.id.clone(),\n         user_id: info.dona.clone(),\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "de_verified",
+      "return_type": "-> TokenVerificado",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 275
+        },
+        "start": {
+          "column": 1,
+          "line": 259
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:262:5: replace de_verified -> TokenVerificado with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 274
+      },
+      "start": {
+        "column": 5,
+        "line": 262
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace para_info -> ServiceTokenInfo with Default::default()\n@@ -272,28 +272,10 @@\n             })\n             .collect(),\n     }\n }\n \n /// Traduz os metadados da crate para o `ServiceTokenInfo`\n /// interno (a forma que a CLI imprime).\n pub fn para_info(info: &InfoToken) -> ServiceTokenInfo {\n-    ServiceTokenInfo {\n-        id: info.id.clone(),\n-        user_id: info.dona.clone(),\n-        name: info.nome.clone(),\n-        scope: if info.escopos.iter().any(|e| e == \"rw\") {\n-            ServiceTokenScope::Rw\n-        } else {\n-            ServiceTokenScope::Read\n-        },\n-        groups: info\n-            .restricoes\n-            .iter()\n-            .filter(|r| r.tipo == TipoRestricao::Grupo)\n-            .map(|r| r.valor.clone())\n-            .collect(),\n-        created_at: info.criado_em,\n-        expires_at: info.expira_em,\n-        revoked: info.revogado,\n-    }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "para_info",
+      "return_type": "-> ServiceTokenInfo",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 299
+        },
+        "start": {
+          "column": 1,
+          "line": 277
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/tokens.rs:280:5: replace para_info -> ServiceTokenInfo with Default::default()",
+    "package": "mocambo",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 298
+      },
+      "start": {
+        "column": 5,
+        "line": 280
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace == with != in para_info\n@@ -276,17 +276,17 @@\n \n /// Traduz os metadados da crate para o `ServiceTokenInfo`\n /// interno (a forma que a CLI imprime).\n pub fn para_info(info: &InfoToken) -> ServiceTokenInfo {\n     ServiceTokenInfo {\n         id: info.id.clone(),\n         user_id: info.dona.clone(),\n         name: info.nome.clone(),\n-        scope: if info.escopos.iter().any(|e| e == \"rw\") {\n+        scope: if info.escopos.iter().any(|e| e != /* ~ changed by cargo-mutants ~ */ \"rw\") {\n             ServiceTokenScope::Rw\n         } else {\n             ServiceTokenScope::Read\n         },\n         groups: info\n             .restricoes\n             .iter()\n             .filter(|r| r.tipo == TipoRestricao::Grupo)\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "para_info",
+      "return_type": "-> ServiceTokenInfo",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 299
+        },
+        "start": {
+          "column": 1,
+          "line": 277
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:284:49: replace == with != in para_info",
+    "package": "mocambo",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 51,
+        "line": 284
+      },
+      "start": {
+        "column": 49,
+        "line": 284
+      }
+    }
+  },
+  {
+    "diff": "--- src/tokens.rs\n+++ replace == with != in para_info\n@@ -284,16 +284,16 @@\n         scope: if info.escopos.iter().any(|e| e == \"rw\") {\n             ServiceTokenScope::Rw\n         } else {\n             ServiceTokenScope::Read\n         },\n         groups: info\n             .restricoes\n             .iter()\n-            .filter(|r| r.tipo == TipoRestricao::Grupo)\n+            .filter(|r| r.tipo != /* ~ changed by cargo-mutants ~ */ TipoRestricao::Grupo)\n             .map(|r| r.valor.clone())\n             .collect(),\n         created_at: info.criado_em,\n         expires_at: info.expira_em,\n         revoked: info.revogado,\n     }\n }\n",
+    "file": "src/tokens.rs",
+    "function": {
+      "function_name": "para_info",
+      "return_type": "-> ServiceTokenInfo",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 299
+        },
+        "start": {
+          "column": 1,
+          "line": 277
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/tokens.rs:292:32: replace == with != in para_info",
+    "package": "mocambo",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 34,
+        "line": 292
+      },
+      "start": {
+        "column": 32,
+        "line": 292
+      }
+    }
+  }
+]

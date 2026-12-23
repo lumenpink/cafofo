@@ -1,0 +1,47 @@
+--- src/db/mod.rs
++++ replace Database::create_service_token -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> with Ok(Default::default())
+@@ -1453,43 +1453,17 @@
+     pub fn create_service_token(
+         &self,
+         user_id: &str,
+         name: &str,
+         scope: crate::service_tokens::ServiceTokenScope,
+         groups: &[String],
+         expires_in_days: Option<u64>,
+     ) -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> {
+-        use crate::service_tokens::{CreatedServiceToken, DEFAULT_EXPIRY_DAYS};
+-        use cara_cracha::tokens::{CriarToken, Restricao, TipoRestricao};
+-
+-        let dias = expires_in_days.unwrap_or(DEFAULT_EXPIRY_DAYS);
+-        let criado = self
+-            .tokens
+-            .lock()
+-            .unwrap()
+-            .criar(CriarToken {
+-                dona: user_id.to_string(),
+-                nome: name.to_string(),
+-                escopos: vec![scope.as_str().to_string()],
+-                restricoes: groups
+-                    .iter()
+-                    .map(|g| Restricao {
+-                        tipo: TipoRestricao::Grupo,
+-                        valor: g.clone(),
+-                    })
+-                    .collect(),
+-                validade_dias: u32::try_from(dias).unwrap_or(u32::MAX),
+-            })
+-            .map_err(Self::erro_token)?;
+-        Ok(CreatedServiceToken {
+-            id: criado.info.id,
+-            token: criado.token,
+-            expires_at: criado.info.expira_em,
+-        })
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Valida um token pelo hash, checando revogação e expiração.
+     pub fn verify_service_token(
+         &self,
+         raw_token: &str,
+     ) -> Option<crate::service_tokens::VerifiedServiceToken> {
+         use cara_cracha::tokens::Verificacao;

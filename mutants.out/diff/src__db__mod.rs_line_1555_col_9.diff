@@ -1,0 +1,25 @@
+--- src/db/mod.rs
++++ replace Database::audit_service_token_access -> Result<(), rusqlite::Error> with Ok(())
+@@ -1547,21 +1547,17 @@
+     /// Registra um fato avulso na auditoria de um token (criação e
+     /// revogação pela gestão), pelo gancho do núcleo da crate.
+     pub fn audit_service_token_access(
+         &self,
+         token_id: &str,
+         route: &str,
+         target: Option<&str>,
+     ) -> Result<(), rusqlite::Error> {
+-        self.tokens
+-            .lock()
+-            .unwrap()
+-            .registrar_auditoria(token_id, route, target)
+-            .map_err(Self::erro_token)
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub fn list_service_token_audit(
+         &self,
+         token_id: &str,
+     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {
+         use crate::service_tokens::ServiceTokenAuditEntry;
+ 

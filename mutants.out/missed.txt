@@ -1,0 +1,1 @@
+src/db/mod.rs:1555:9: replace Database::audit_service_token_access -> Result<(), rusqlite::Error> with Ok(())

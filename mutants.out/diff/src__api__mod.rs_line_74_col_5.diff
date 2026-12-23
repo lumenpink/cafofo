@@ -1,0 +1,103 @@
+--- src/api/mod.rs
++++ replace router -> Router with Default::default()
+@@ -66,99 +66,17 @@
+ #[derive(Debug, Deserialize)]
+ pub struct GrantSharedFolderAclPayload {
+     pub subject_type: String,
+     pub subject_id: String,
+     pub permission: SharePermission,
+ }
+ 
+ pub fn router(state: AppState) -> Router {
+-    Router::new()
+-        .route("/", get(crate::web_ui::web_ui_handler))
+-        .route("/ui", get(crate::web_ui::web_ui_handler))
+-        .route("/api/files", get(crate::web_ui::list_files_handler))
+-        .route("/raw/{*path}", get(crate::web_ui::raw_file_handler))
+-        .route("/s3/{bucket}", get(crate::s3::s3_list_objects_v2_handler))
+-        .route(
+-            "/s3/{bucket}/{*key}",
+-            get(crate::s3::s3_get_object_handler)
+-                .put(crate::s3::s3_put_object_handler)
+-                .delete(crate::s3::s3_delete_object_handler),
+-        )
+-        .route("/health", get(healthcheck))
+-        .route("/api/search", get(search_handler))
+-        .route(
+-            "/api/files/check/{hash}",
+-            get(check_file_get).head(check_file_head),
+-        )
+-        .route("/api/files/dedup", post(dedup_file_handler))
+-        .route("/api/files/sources", get(get_sources_handler))
+-        .route("/api/files/by-source", get(get_files_by_source_handler))
+-        .route("/api/shares", post(create_share_handler))
+-        .route("/api/shares/{token}", delete(revoke_share_handler))
+-        .route("/api/internal/stream/{token}", get(stream_share_handler))
+-        .route(
+-            "/api/internal/files/by-hash/{sha256}",
+-            get(internal_stream_by_hash_handler),
+-        )
+-        .route(
+-            "/api/shared-folders",
+-            get(list_shared_folders_handler).post(create_shared_folder_handler),
+-        )
+-        .route(
+-            "/api/shared-folders/{slug}/acl",
+-            post(grant_shared_folder_acl_handler),
+-        )
+-        .route(
+-            "/api/sync/pinned",
+-            get(list_pinned_handler)
+-                .put(pin_folder_handler)
+-                .delete(unpin_folder_handler),
+-        )
+-        .route("/api/sync/manifest", get(sync_manifest_handler))
+-        .route(
+-            "/api/sync/favorites",
+-            get(list_favorites_handler)
+-                .put(favorite_handler)
+-                .delete(unfavorite_handler),
+-        )
+-        .route(
+-            "/api/sync/retention",
+-            get(get_retention_handler).put(set_retention_handler),
+-        )
+-        .route(
+-            "/api/sync/files/{*path}",
+-            put(sync_upload_handler).delete(delete_everywhere_handler),
+-        )
+-        .route("/api/sync/tombstones", get(list_tombstones_handler))
+-        .route("/api/sync/tombstones/ack", post(ack_tombstones_handler))
+-        .route("/api/sync/conflicts", get(list_conflicts_handler))
+-        .route(
+-            "/api/sync/conflicts/{id}/loser",
+-            get(download_loser_handler),
+-        )
+-        .route(
+-            "/api/sync/conflicts/{id}/restore",
+-            post(restore_conflict_handler),
+-        )
+-        .route(
+-            "/api/sync/conflicts/{id}/discard",
+-            post(discard_conflict_handler),
+-        )
+-        .route("/conflitos", get(crate::web_ui::conflicts_page_handler))
+-        .route("/conflicts", get(crate::web_ui::conflicts_page_handler))
+-        .with_state(state.clone())
+-        // Tokens de serviço: rotas e página da crate cara-cracha
+-        // (#125), sobre a mesma loja da CLI/autenticação. O roteador
+-        // da crate já nasce com o estado dela aplicado, então a
+-        // fusão acontece depois do `with_state` deste roteador.
+-        .merge(crate::tokens::rotas_tokens(
+-            state.db.tokens_loja(),
+-            state.config.trusted_proxy_cidrs.clone(),
+-        ))
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ async fn healthcheck() -> impl IntoResponse {
+     (
+         StatusCode::OK,
+         Json(json!({
+             "status": "ok",
+             "version": env!("CARGO_PKG_VERSION")

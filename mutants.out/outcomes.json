@@ -1,0 +1,951 @@
+{
+  "outcomes": [
+    {
+      "scenario": "Baseline",
+      "summary": "Success",
+      "log_path": "log/baseline.log",
+      "diff_path": null,
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 444.252188414,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 25.234521732,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/api/mod.rs:74:5: replace router -> Router with Default::default()",
+          "package": "mocambo",
+          "file": "src/api/mod.rs",
+          "function": {
+            "function_name": "router",
+            "return_type": "-> Router",
+            "span": {
+              "start": {
+                "line": 73,
+                "column": 1
+              },
+              "end": {
+                "line": 157,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 74,
+              "column": 5
+            },
+            "end": {
+              "line": 156,
+              "column": 11
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__api__mod.rs_line_74_col_5.log",
+      "diff_path": "diff/src__api__mod.rs_line_74_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 198.520647433,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 6.265322917,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/auth.rs:151:5: replace audit_service_token with ()",
+          "package": "mocambo",
+          "file": "src/auth.rs",
+          "function": {
+            "function_name": "audit_service_token",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 143,
+                "column": 1
+              },
+              "end": {
+                "line": 154,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 151,
+              "column": 5
+            },
+            "end": {
+              "line": 153,
+              "column": 6
+            }
+          },
+          "replacement": "()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__auth.rs_line_151_col_5.log",
+      "diff_path": "diff/src__auth.rs_line_151_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 155.23669869,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 22.264117943,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:169:9: replace Database::init -> Result<Self, rusqlite::Error> with Ok(Default::default())",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::init",
+            "return_type": "-> Result<Self, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 168,
+                "column": 5
+              },
+              "end": {
+                "line": 386,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 169,
+              "column": 9
+            },
+            "end": {
+              "line": 385,
+              "column": 11
+            }
+          },
+          "replacement": "Ok(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_169_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_169_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 14.881305999,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:391:9: replace Database::tokens_loja -> cara_cracha::tokens::sqlite::LojaSqlite with Default::default()",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::tokens_loja",
+            "return_type": "-> cara_cracha::tokens::sqlite::LojaSqlite",
+            "span": {
+              "start": {
+                "line": 388,
+                "column": 5
+              },
+              "end": {
+                "line": 392,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 391,
+              "column": 9
+            },
+            "end": {
+              "line": 391,
+              "column": 51
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_391_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_391_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 7.496437591,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1448:9: replace Database::erro_token -> rusqlite::Error with Default::default()",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::erro_token",
+            "return_type": "-> rusqlite::Error",
+            "span": {
+              "start": {
+                "line": 1447,
+                "column": 5
+              },
+              "end": {
+                "line": 1449,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1448,
+              "column": 9
+            },
+            "end": {
+              "line": 1448,
+              "column": 61
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_1448_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1448_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 7.787190718,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1461:9: replace Database::create_service_token -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> with Ok(Default::default())",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::create_service_token",
+            "return_type": "-> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1451,
+                "column": 5
+              },
+              "end": {
+                "line": 1488,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1461,
+              "column": 9
+            },
+            "end": {
+              "line": 1487,
+              "column": 11
+            }
+          },
+          "replacement": "Ok(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_1461_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1461_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 6.395660291,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with None",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::verify_service_token",
+            "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+            "span": {
+              "start": {
+                "line": 1490,
+                "column": 5
+              },
+              "end": {
+                "line": 1501,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1495,
+              "column": 9
+            },
+            "end": {
+              "line": 1500,
+              "column": 10
+            }
+          },
+          "replacement": "None",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1495_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1495_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 93.92384509,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 7.314210586,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1495:9: replace Database::verify_service_token -> Option<crate::service_tokens::VerifiedServiceToken> with Some(Default::default())",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::verify_service_token",
+            "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+            "span": {
+              "start": {
+                "line": 1490,
+                "column": 5
+              },
+              "end": {
+                "line": 1501,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1495,
+              "column": 9
+            },
+            "end": {
+              "line": 1500,
+              "column": 10
+            }
+          },
+          "replacement": "Some(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_1495_col_9_001.log",
+      "diff_path": "diff/src__db__mod.rs_line_1495_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 5.426275986,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1498:13: delete match arm Ok(Verificacao::Valido(verificado)) in Database::verify_service_token",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::verify_service_token",
+            "return_type": "-> Option<crate::service_tokens::VerifiedServiceToken>",
+            "span": {
+              "start": {
+                "line": 1490,
+                "column": 5
+              },
+              "end": {
+                "line": 1501,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1498,
+              "column": 13
+            },
+            "end": {
+              "line": 1498,
+              "column": 100
+            }
+          },
+          "replacement": "",
+          "genre": "MatchArm"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1498_col_13.log",
+      "diff_path": "diff/src__db__mod.rs_line_1498_col_13.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 62.449683859,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 5.843417255,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![])",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::list_service_tokens",
+            "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1503,
+                "column": 5
+              },
+              "end": {
+                "line": 1514,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1507,
+              "column": 9
+            },
+            "end": {
+              "line": 1513,
+              "column": 65
+            }
+          },
+          "replacement": "Ok(vec![])",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1507_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1507_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 64.693178503,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 8.283953427,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1507:9: replace Database::list_service_tokens -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> with Ok(vec![Default::default()])",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::list_service_tokens",
+            "return_type": "-> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1503,
+                "column": 5
+              },
+              "end": {
+                "line": 1514,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1507,
+              "column": 9
+            },
+            "end": {
+              "line": 1513,
+              "column": 65
+            }
+          },
+          "replacement": "Ok(vec![Default::default()])",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__db__mod.rs_line_1507_col_9_001.log",
+      "diff_path": "diff/src__db__mod.rs_line_1507_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 2.048665664,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(true)",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::revoke_service_token",
+            "return_type": "-> Result<bool, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1516,
+                "column": 5
+              },
+              "end": {
+                "line": 1529,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1522,
+              "column": 9
+            },
+            "end": {
+              "line": 1528,
+              "column": 10
+            }
+          },
+          "replacement": "Ok(true)",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1522_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1522_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 73.807182793,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 57.623061664,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1522:9: replace Database::revoke_service_token -> Result<bool, rusqlite::Error> with Ok(false)",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::revoke_service_token",
+            "return_type": "-> Result<bool, rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1516,
+                "column": 5
+              },
+              "end": {
+                "line": 1529,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1522,
+              "column": 9
+            },
+            "end": {
+              "line": 1528,
+              "column": 10
+            }
+          },
+          "replacement": "Ok(false)",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1522_col_9_001.log",
+      "diff_path": "diff/src__db__mod.rs_line_1522_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 62.966478514,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 10.280805224,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1540:9: replace Database::registrar_acesso_service_token -> Result<(), rusqlite::Error> with Ok(())",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::registrar_acesso_service_token",
+            "return_type": "-> Result<(), rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1531,
+                "column": 5
+              },
+              "end": {
+                "line": 1545,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1540,
+              "column": 9
+            },
+            "end": {
+              "line": 1544,
+              "column": 39
+            }
+          },
+          "replacement": "Ok(())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__db__mod.rs_line_1540_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1540_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 64.199930012,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 6.57998417,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/db/mod.rs:1555:9: replace Database::audit_service_token_access -> Result<(), rusqlite::Error> with Ok(())",
+          "package": "mocambo",
+          "file": "src/db/mod.rs",
+          "function": {
+            "function_name": "Database::audit_service_token_access",
+            "return_type": "-> Result<(), rusqlite::Error>",
+            "span": {
+              "start": {
+                "line": 1547,
+                "column": 5
+              },
+              "end": {
+                "line": 1560,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 1555,
+              "column": 9
+            },
+            "end": {
+              "line": 1559,
+              "column": 39
+            }
+          },
+          "replacement": "Ok(())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/src__db__mod.rs_line_1555_col_9.log",
+      "diff_path": "diff/src__db__mod.rs_line_1555_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 64.575975603,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 11.211677334,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=mocambo@0.3.0-dev.107+20261206.bb6dd59"
+          ]
+        }
+      ]
+    }
+  ],
+  "total_mutants": 15,
+  "missed": 1,
+  "caught": 8,
+  "timeout": 0,
+  "unviable": 6,
+  "success": 0,
+  "start_time": "2026-12-23T11:18:25.263065939Z",
+  "end_time": null,
+  "cargo_mutants_version": "27.1.0"
+}
