@@ -1,4 +1,4 @@
-package `in`.twolp.mocambo
+package `in`.twolp.cafofo
 
 import android.content.pm.ProviderInfo
 import android.provider.DocumentsContract
@@ -20,7 +20,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Exercita o MocamboDocumentsProvider REAL (o mesmo arquivo-fonte
+ * Exercita o CafofoDocumentsProvider REAL (o mesmo arquivo-fonte
  * do app, copiado no build — ver build.gradle) do jeito que o app
  * de arquivos do Android faz:
  * queryRoots -> queryDocument(raiz) -> queryChildDocuments(raiz)
@@ -31,8 +31,8 @@ import java.security.MessageDigest
  * assíncrono; a falha do refresh aparece nomeada no resumo da raiz.
  *
  * Propriedades:
- *  - mocambo.baseUrl: servidor Mocambo real (o run.sh sobe antes).
- *  - mocambo.mode: "healthy" (servidor no ar, árvore semeada)
+ *  - cafofo.baseUrl: servidor Cafofo real (o run.sh sobe antes).
+ *  - cafofo.mode: "healthy" (servidor no ar, árvore semeada)
  *    ou "down" (baseUrl morta: consultas não podem bloquear e a
  *    falha tem que aparecer no resumo da raiz).
  */
@@ -77,7 +77,7 @@ class ProviderHarnessTest {
         return out
     }
 
-    private fun newProvider(baseUrl: String): MocamboDocumentsProvider {
+    private fun newProvider(baseUrl: String): CafofoDocumentsProvider {
         val app = RuntimeEnvironment.getApplication()
         val appFlutter = File(app.filesDir.parentFile, "app_flutter")
         appFlutter.mkdirs()
@@ -121,20 +121,20 @@ class ProviderHarnessTest {
         // e cairia nas checagens do attachInfo acima; o create()
         // sem argumentos é justamente o caminho removido.
         val info = ProviderInfo().apply {
-            name = MocamboDocumentsProvider::class.java.name
-            packageName = "in.twolp.mocambo"
-            authority = MocamboDocumentsProvider.AUTHORITY
+            name = CafofoDocumentsProvider::class.java.name
+            packageName = "in.twolp.cafofo"
+            authority = CafofoDocumentsProvider.AUTHORITY
             applicationInfo = app.applicationInfo
             exported = true
             grantUriPermissions = true
             readPermission = "android.permission.MANAGE_DOCUMENTS"
             writePermission = "android.permission.MANAGE_DOCUMENTS"
         }
-        return Robolectric.buildContentProvider(MocamboDocumentsProvider::class.java)
+        return Robolectric.buildContentProvider(CafofoDocumentsProvider::class.java)
             .create(info).get()
     }
 
-    private fun rootSummary(provider: MocamboDocumentsProvider): String? {
+    private fun rootSummary(provider: CafofoDocumentsProvider): String? {
         val roots = rows(provider.queryRoots(null))
         assertEquals("queryRoots deve devolver exatamente 1 raiz", 1, roots.size)
         return roots[0][DocumentsContract.Root.COLUMN_SUMMARY] as? String
@@ -142,8 +142,8 @@ class ProviderHarnessTest {
 
     @Test
     fun consultasDoFilesContraOServidorReal() {
-        val base = System.getProperty("mocambo.baseUrl")
-        assertTrue("mocambo.baseUrl não definida", !base.isNullOrEmpty())
+        val base = System.getProperty("cafofo.baseUrl")
+        assertTrue("cafofo.baseUrl não definida", !base.isNullOrEmpty())
 
         // Verdade do servidor, lida direto da API que o provedor usa.
         val manifest = httpGetJson("$base/api/sync/manifest?device_id=app")
@@ -157,7 +157,7 @@ class ProviderHarnessTest {
 
         val provider = newProvider(base)
 
-        // 1. Raízes: o Files lista o Mocambo a partir daqui.
+        // 1. Raízes: o Files lista o Cafofo a partir daqui.
         val roots = rows(provider.queryRoots(null))
         assertEquals("queryRoots deve devolver exatamente 1 raiz", 1, roots.size)
         val rootDocId = roots[0][DocumentsContract.Root.COLUMN_DOCUMENT_ID] as String
@@ -219,14 +219,14 @@ class ProviderHarnessTest {
         println("OPEN OK: $expectedPath sha256=$expectedSha")
 
         // 6. Com o refresh pousado e bom, o resumo da raiz é o normal.
-        assertEquals("Depósito Mocambo", rootSummary(provider))
+        assertEquals("Depósito Cafofo", rootSummary(provider))
     }
 
     @Test
     fun consultasComServidorForaDoAr() {
-        val base = System.getProperty("mocambo.baseUrl")
-        assertTrue("mocambo.baseUrl não definida", !base.isNullOrEmpty())
-        if (System.getProperty("mocambo.mode") != "down") {
+        val base = System.getProperty("cafofo.baseUrl")
+        assertTrue("cafofo.baseUrl não definida", !base.isNullOrEmpty())
+        if (System.getProperty("cafofo.mode") != "down") {
             println("modo != down: diagnóstico de servidor fora do ar pulado")
             return
         }

@@ -1,23 +1,23 @@
 //! Suíte de ponta a ponta do ecossistema de arquivos — ticket #86.
 //!
 //! Spec: `docs/specs/86-e2e-ecossistema.md`. Ambiente descartável e
-//! hermético: Mocambo real em porta efêmera (`Config::new_for_test`),
+//! hermético: Cafofo real em porta efêmera (`Config::new_for_test`),
 //! usuário `default` e token de serviço de teste gerado no banco
 //! descartável. Nenhuma credencial real, nenhum dado de produção.
 //!
 //! Peças vizinhas:
 //! - **Fuxico (borda)**: é PHP e esta casa não instala PHP na VM/CI
-//!   do Mocambo. A suíte sobe um dublê de borda em Rust que
+//!   do Cafofo. A suíte sobe um dublê de borda em Rust que
 //!   implementa o contrato verificado no código do Fuxico
 //!   (`src/App.php`, fuxico#64/#65): validação por
-//!   `x-mocambo-validation-token`, expiração pelo prazo mais curto e
-//!   stream buscado ao vivo no Mocambo a cada pedido (a borda não
-//!   guarda cópia). O dublê prova o contrato e o lado do Mocambo;
+//!   `x-cafofo-validation-token`, expiração pelo prazo mais curto e
+//!   stream buscado ao vivo no Cafofo a cada pedido (a borda não
+//!   guarda cópia). O dublê prova o contrato e o lado do Cafofo;
 //!   NÃO prova o PHP real — bloqueio nomeado no spec do #86.
 //! - **Mandu (casca)**: o fluxo 3 exercita o protocolo exato do
-//!   storage WebDAV da casca (mandu-core `mocambo.rs`, mandu#56/#57):
+//!   storage WebDAV da casca (mandu-core `cafofo.rs`, mandu#56/#57):
 //!   leitura com ETag e escrita condicional `If-Match`. A prova da
-//!   classe em si vive em `mandu-core/tests/mocambo_storage_test.rs`.
+//!   classe em si vive em `mandu-core/tests/cafofo_storage_test.rs`.
 //! - **Render de planilha (fluxo 6)**: o render é do Fuxico
 //!   (`SpreadsheetRenderer` + binário `joaju-planilhas`). Contra o
 //!   dublê, só o download íntegro roda; o render de verdade está na
@@ -40,12 +40,12 @@ use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete as axum_delete, get, post};
 use axum::{Json, Router};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::{Database, ShareRecord};
-use mocambo::offload::{decide, KeepReason, LocalEntry};
-use mocambo::service_tokens::ServiceTokenScope;
-use mocambo::sync::{plan_sync, ManifestEntry, OfflineQueue, SyncAction};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::{Database, ShareRecord};
+use cafofo::offload::{decide, KeepReason, LocalEntry};
+use cafofo::service_tokens::ServiceTokenScope;
+use cafofo::sync::{plan_sync, ManifestEntry, OfflineQueue, SyncAction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -74,9 +74,9 @@ fn now_unix() -> i64 {
 
 #[derive(Clone)]
 struct EdgeShare {
-    mocambo_token: String,
+    cafofo_token: String,
     stream_url: String,
-    mocambo_expires_at: Option<i64>,
+    cafofo_expires_at: Option<i64>,
     effective_expires_at: Option<i64>,
 }
 
@@ -91,7 +91,7 @@ struct EdgeState {
 impl EdgeState {
     fn check_validation(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
         match headers
-            .get("x-mocambo-validation-token")
+            .get("x-cafofo-validation-token")
             .and_then(|v| v.to_str().ok())
         {
             Some(v) if v == VALIDATION_TOKEN => Ok(()),
@@ -99,8 +99,8 @@ impl EdgeState {
         }
     }
 
-    /// Busca os bytes ao vivo no stream do Mocambo, como a borda real:
-    /// sem cópia própria, propagando o status do Mocambo (410 incluso).
+    /// Busca os bytes ao vivo no stream do Cafofo, como a borda real:
+    /// sem cópia própria, propagando o status do Cafofo (410 incluso).
     async fn fetch_stream(&self, share: &EdgeShare) -> (StatusCode, Vec<u8>) {
         if let Some(exp) = share.effective_expires_at {
             if exp <= now_unix() {
@@ -126,8 +126,8 @@ async fn edge_create_share(
     if let Err(code) = state.check_validation(&headers) {
         return (code, Json(json!({"error": "validacao recusada"})));
     }
-    let mocambo_expires_at = body["expires_at"].as_i64();
-    if let Some(exp) = mocambo_expires_at {
+    let cafofo_expires_at = body["expires_at"].as_i64();
+    if let Some(exp) = cafofo_expires_at {
         if exp <= now_unix() {
             // Fuxico real recusa share já expirado (fuxico#65).
             return (
@@ -136,9 +136,9 @@ async fn edge_create_share(
             );
         }
     }
-    // Prazo mais curto: min(TTL da borda, expiração do Mocambo).
+    // Prazo mais curto: min(TTL da borda, expiração do Cafofo).
     let edge_exp = now_unix() + state.edge_ttl_secs;
-    let effective = match mocambo_expires_at {
+    let effective = match cafofo_expires_at {
         Some(exp) => Some(exp.min(edge_exp)),
         None => Some(edge_exp),
     };
@@ -147,12 +147,12 @@ async fn edge_create_share(
     state.shares.lock().unwrap().insert(
         slug.clone(),
         EdgeShare {
-            mocambo_token: body["mocambo_token"].as_str().unwrap_or("").to_string(),
-            stream_url: body["mocambo_stream_url"]
+            cafofo_token: body["cafofo_token"].as_str().unwrap_or("").to_string(),
+            stream_url: body["cafofo_stream_url"]
                 .as_str()
                 .unwrap_or("")
                 .to_string(),
-            mocambo_expires_at,
+            cafofo_expires_at,
             effective_expires_at: effective,
         },
     );
@@ -177,7 +177,7 @@ async fn edge_delete_share(
     state.delete_calls.fetch_add(1, Ordering::SeqCst);
     // A borda real apaga o item; o dublê mantém o registro marcado
     // para provar que, mesmo com a página de pé, o conteúdo morre no
-    // stream do Mocambo (410) — a proteção não depende da borda.
+    // stream do Cafofo (410) — a proteção não depende da borda.
     match state.shares.lock().unwrap().get_mut(&slug) {
         Some(share) => {
             share.effective_expires_at = Some(0);
@@ -217,8 +217,8 @@ async fn edge_introspect(
         Some(s) => (
             StatusCode::OK,
             Json(json!({
-                "mocambo_token": s.mocambo_token,
-                "mocambo_expires_at": s.mocambo_expires_at,
+                "cafofo_token": s.cafofo_token,
+                "cafofo_expires_at": s.cafofo_expires_at,
                 "effective_expires_at": s.effective_expires_at,
             })),
         ),
@@ -227,7 +227,7 @@ async fn edge_introspect(
 }
 
 // ---------------------------------------------------------------------------
-// Harness hermético: Mocambo real + borda de teste + token de teste
+// Harness hermético: Cafofo real + borda de teste + token de teste
 // ---------------------------------------------------------------------------
 
 struct Harness {
@@ -243,7 +243,7 @@ struct Harness {
 
 impl Harness {
     async fn new(edge_ttl_secs: i64) -> Self {
-        // Borda primeiro: o Mocambo precisa da URL dela na config.
+        // Borda primeiro: o Cafofo precisa da URL dela na config.
         let edge_state = Arc::new(EdgeState {
             shares: Mutex::new(HashMap::new()),
             counter: AtomicUsize::new(0),
@@ -252,8 +252,8 @@ impl Harness {
             http: reqwest::Client::builder().no_proxy().build().unwrap(),
         });
         let edge_router = Router::new()
-            .route("/api/mocambo/share", post(edge_create_share))
-            .route("/api/mocambo/share/{slug}", axum_delete(edge_delete_share))
+            .route("/api/cafofo/share", post(edge_create_share))
+            .route("/api/cafofo/share/{slug}", axum_delete(edge_delete_share))
             .route("/__edge/shares/{slug}", get(edge_introspect))
             .route("/{slug}/download", get(edge_download))
             .route("/{slug}", get(edge_page))
@@ -265,7 +265,7 @@ impl Harness {
         });
         let edge_base = format!("http://{edge_addr}");
 
-        // Listener do Mocambo antes do app: a URL interna (stream)
+        // Listener do Cafofo antes do app: a URL interna (stream)
         // precisa ser a real para a borda buscar os bytes.
         let temp = TempDir::new().unwrap();
         let mut config = Config::new_for_test(temp.path());
@@ -274,7 +274,7 @@ impl Harness {
         let moca_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let moca_addr = moca_listener.local_addr().unwrap();
         let base = format!("http://{moca_addr}");
-        config.mocambo_internal_url = base.clone();
+        config.cafofo_internal_url = base.clone();
 
         let db = Database::init(&config.db_path).unwrap();
         // Usuário e token próprios de teste (escopo rw), gerados no
@@ -343,11 +343,11 @@ impl Harness {
         let mut req = self
             .client
             .put(format!("{}/api/sync/files/{}", self.base, path))
-            .header("x-mocambo-declared-mtime", declared.to_string())
-            .header("x-mocambo-device-id", "e2e")
+            .header("x-cafofo-declared-mtime", declared.to_string())
+            .header("x-cafofo-device-id", "e2e")
             .body(body.to_vec());
         if let Some(base) = base_sha {
-            req = req.header("x-mocambo-base-sha256", base);
+            req = req.header("x-cafofo-base-sha256", base);
         }
         let res = req.send().await.unwrap();
         let status = res.status();
@@ -365,7 +365,7 @@ impl Harness {
         assert_eq!(
             res.status(),
             reqwest::StatusCode::CREATED,
-            "[share] Mocambo recusou criar share de {storage_path}"
+            "[share] Cafofo recusou criar share de {storage_path}"
         );
         res.json().await.unwrap()
     }
@@ -373,7 +373,7 @@ impl Harness {
 
 // ---------------------------------------------------------------------------
 // Fluxo 1 — arquivo entra (WebDAV/API) e aparece na busca híbrida
-// Origem: mocambo (indexador/FTS5 + busca híbrida), ticket #86 item 1.
+// Origem: cafofo (indexador/FTS5 + busca híbrida), ticket #86 item 1.
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -417,7 +417,7 @@ async fn fluxo1_arquivo_entra_e_aparece_na_busca_hibrida() {
 // ---------------------------------------------------------------------------
 // Fluxo 2 — share via Fuxico: stream, revogação (410), prazo mais curto
 // Origem: ADR-002; fuxico#64 (token de validação), fuxico#65
-// (expiração/revogação), mocambo (shares + stream interno).
+// (expiração/revogação), cafofo (shares + stream interno).
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -431,18 +431,18 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
         "[fluxo 2 — preparo] upload do arquivo a compartilhar falhou"
     );
 
-    // Passo 1: Mocambo cria o share chamando a borda com validação.
+    // Passo 1: Cafofo cria o share chamando a borda com validação.
     let share = h.create_share("Drive/e2e-relatorio.txt", "24h").await;
     let token = share["token"].as_str().unwrap().to_string();
     let slug = share["fuxico_slug"].as_str().unwrap().to_string();
-    let mocambo_expires_at = share["expires_at"].as_i64().unwrap();
+    let cafofo_expires_at = share["expires_at"].as_i64().unwrap();
     assert!(
         token.starts_with("moca_tok_"),
-        "[fluxo 2 — criação] token do Mocambo fora do formato esperado"
+        "[fluxo 2 — criação] token do Cafofo fora do formato esperado"
     );
 
     // Passo 2: prazo mais curto manda — a borda registra
-    // min(TTL da borda, expiração do Mocambo), não as 24h do Mocambo.
+    // min(TTL da borda, expiração do Cafofo), não as 24h do Cafofo.
     let info: Value = h
         .client
         .get(format!("{}/__edge/shares/{}", h.edge_base, slug))
@@ -454,17 +454,17 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
         .unwrap();
     let effective = info["effective_expires_at"].as_i64().unwrap();
     assert_eq!(
-        info["mocambo_expires_at"].as_i64(),
-        Some(mocambo_expires_at),
-        "[fluxo 2 — prazo mais curto] borda não recebeu a expiração do Mocambo"
+        info["cafofo_expires_at"].as_i64(),
+        Some(cafofo_expires_at),
+        "[fluxo 2 — prazo mais curto] borda não recebeu a expiração do Cafofo"
     );
     assert!(
-        effective < mocambo_expires_at && effective <= now_unix() + 121,
+        effective < cafofo_expires_at && effective <= now_unix() + 121,
         "[fluxo 2 — prazo mais curto] expiração efetiva na borda ({effective}) \
-         não é o prazo mais curto (Mocambo: {mocambo_expires_at})"
+         não é o prazo mais curto (Cafofo: {cafofo_expires_at})"
     );
 
-    // Passo 3: stream pela borda responde com os bytes do Mocambo.
+    // Passo 3: stream pela borda responde com os bytes do Cafofo.
     let res = h
         .client
         .get(format!("{}/{}", h.edge_base, slug))
@@ -479,10 +479,10 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
     assert_eq!(
         res.bytes().await.unwrap().as_ref(),
         content,
-        "[fluxo 2 — stream] bytes da borda divergem do arquivo no Mocambo"
+        "[fluxo 2 — stream] bytes da borda divergem do arquivo no Cafofo"
     );
 
-    // Passo 4: revogar no Mocambo derruba o stream (410), inclusive
+    // Passo 4: revogar no Cafofo derruba o stream (410), inclusive
     // através da borda, que busca ao vivo e não guarda cópia.
     let res = h
         .client
@@ -498,7 +498,7 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
     assert_eq!(
         h.edge_state.delete_calls.load(Ordering::SeqCst),
         1,
-        "[fluxo 2 — revogação] Mocambo não chamou a revogação na borda"
+        "[fluxo 2 — revogação] Cafofo não chamou a revogação na borda"
     );
     let res = h
         .client
@@ -520,10 +520,10 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
     assert_eq!(
         res.status(),
         reqwest::StatusCode::GONE,
-        "[fluxo 2 — revogação] borda continuou servindo após revogação no Mocambo"
+        "[fluxo 2 — revogação] borda continuou servindo após revogação no Cafofo"
     );
 
-    // Passo 5: share expirado no Mocambo também responde 410 no stream.
+    // Passo 5: share expirado no Cafofo também responde 410 no stream.
     h.db.create_share(&ShareRecord {
         id: "share_e2e_expirado".to_string(),
         token: "moca_tok_e2e_expirado".to_string(),
@@ -556,7 +556,7 @@ async fn fluxo2_share_stream_revogacao_e_prazo_mais_curto() {
 // Fluxo 3 — edição estilo Mandu via storage WebDAV da casca
 // Origem: mandu#56 (regra de conflito por hash base), mandu#57
 // (storage WebDAV), mandu#67/#89/#90; ADR-003. Exercita o protocolo
-// da casca contra o Mocambo real; a classe do Mandu é provada no
+// da casca contra o Cafofo real; a classe do Mandu é provada no
 // repo do Mandu (ver cabeçalho deste arquivo).
 // ---------------------------------------------------------------------------
 
@@ -579,7 +579,7 @@ async fn fluxo3_edicao_mandu_webdav_conflito_vira_copia() {
         "[fluxo 3 — ler] GET não respondeu 200"
     );
     assert_eq!(bytes, b"# Nota e2e\nversao um\n");
-    let etag = etag.expect("[fluxo 3 — ler] Mocambo não devolveu ETag");
+    let etag = etag.expect("[fluxo 3 — ler] Cafofo não devolveu ETag");
 
     // Passo 2: salvar com If-Match do ETag lido altera o arquivo.
     let res = h
@@ -597,7 +597,7 @@ async fn fluxo3_edicao_mandu_webdav_conflito_vira_copia() {
     let (_, bytes, etag2) = h.dav_get(path).await;
     assert_eq!(
         bytes, b"# Nota e2e\nversao dois\n",
-        "[fluxo 3 — salvar] arquivo no Mocambo não mudou após salvar"
+        "[fluxo 3 — salvar] arquivo no Cafofo não mudou após salvar"
     );
     let etag2 = etag2.unwrap();
 
@@ -654,7 +654,7 @@ async fn fluxo3_edicao_mandu_webdav_conflito_vira_copia() {
 
 // ---------------------------------------------------------------------------
 // Fluxo 4 — conflito no servidor (ADR-006)
-// Origem: ADR-006 decisão 4; mocambo#60.
+// Origem: ADR-006 decisão 4; cafofo#60.
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -758,7 +758,7 @@ async fn fluxo4_conflito_no_servidor_mais_recente_manda() {
 
 // ---------------------------------------------------------------------------
 // Fluxo 5 — sync seletivo (ADR-006/007)
-// Origem: mocambo#59 (sync seletivo), #65 (remoção automática com
+// Origem: cafofo#59 (sync seletivo), #65 (remoção automática com
 // verificação de hash), #66 (favorito), #67 (apagar em todos).
 // ---------------------------------------------------------------------------
 
@@ -861,7 +861,7 @@ async fn fluxo5_sync_seletivo_favorito_remocao_e_tombstone() {
     );
 
     // Passo 3: remoção automática só após verificação de hash no
-    // servidor — check real por SHA-256 contra este Mocambo.
+    // servidor — check real por SHA-256 contra este Cafofo.
     let check = |hash: &str| {
         let url = format!("{}/api/files/check/{}", h.base, hash);
         let client = h.client.clone();
@@ -953,7 +953,7 @@ async fn fluxo5_sync_seletivo_favorito_remocao_e_tombstone() {
 #[tokio::test]
 async fn fluxo6_planilha_download_integro_pela_borda() {
     let h = Harness::new(3600).await;
-    // Bytes de um .xlsx de teste (zip): o Mocambo guarda e faz stream
+    // Bytes de um .xlsx de teste (zip): o Cafofo guarda e faz stream
     // sem interpretar; quem renderiza é a borda (passo bloqueado).
     let xlsx: &[u8] = b"PK\x03\x04-planilha-e2e-bytes-de-teste";
     assert!(
@@ -979,7 +979,7 @@ async fn fluxo6_planilha_download_integro_pela_borda() {
     assert_eq!(
         res.bytes().await.unwrap().as_ref(),
         xlsx,
-        "[fluxo 6 — download] bytes baixados pela borda divergem do .xlsx no Mocambo"
+        "[fluxo 6 — download] bytes baixados pela borda divergem do .xlsx no Cafofo"
     );
 }
 
@@ -998,8 +998,8 @@ async fn fluxo6_planilha_download_integro_pela_borda() {
 //     cargo test --test ecossistema_e2e_test -- --ignored
 //
 // O harness sobe o Fuxico real com `php -S` e as variáveis que o
-// próprio Fuxico aceita (FUXICO_MOCAMBO_SECRET,
-// FUXICO_MOCAMBO_STREAM_BASE_URL, FUXICO_PLANILHA_BIN,
+// próprio Fuxico aceita (FUXICO_CAFOFO_SECRET,
+// FUXICO_CAFOFO_STREAM_BASE_URL, FUXICO_PLANILHA_BIN,
 // FUXICO_DATA_DIR) — nenhum código do Fuxico é alterado para testar.
 // ---------------------------------------------------------------------------
 
@@ -1044,8 +1044,8 @@ impl RealEdge {
         let (php, fuxico_dir, planilha_bin) = real_edge_env();
         let temp = TempDir::new().unwrap();
 
-        // Listener do Mocambo primeiro: a URL dele é a base do
-        // stream que o Fuxico valida e busca (FUXICO_MOCAMBO_STREAM_BASE_URL).
+        // Listener do Cafofo primeiro: a URL dele é a base do
+        // stream que o Fuxico valida e busca (FUXICO_CAFOFO_STREAM_BASE_URL).
         let moca_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", moca_listener.local_addr().unwrap());
 
@@ -1073,8 +1073,8 @@ impl RealEdge {
                 &format!("{fuxico_dir}/index.php"),
             ])
             .env("FUXICO_DATA_DIR", &data_dir)
-            .env("FUXICO_MOCAMBO_SECRET", VALIDATION_TOKEN)
-            .env("FUXICO_MOCAMBO_STREAM_BASE_URL", &base)
+            .env("FUXICO_CAFOFO_SECRET", VALIDATION_TOKEN)
+            .env("FUXICO_CAFOFO_STREAM_BASE_URL", &base)
             .env("FUXICO_PLANILHA_BIN", &planilha_bin)
             .env("FUXICO_BASE_URL", &edge_base)
             .env("PHP_CLI_SERVER_WORKERS", "4")
@@ -1105,7 +1105,7 @@ impl RealEdge {
         let mut config = Config::new_for_test(temp.path());
         config.fuxico_base_url = edge_base.clone();
         config.fuxico_validation_token = VALIDATION_TOKEN.to_string();
-        config.mocambo_internal_url = base.clone();
+        config.cafofo_internal_url = base.clone();
         let db = Database::init(&config.db_path).unwrap();
         let created = db
             .create_service_token(
@@ -1157,25 +1157,25 @@ impl RealEdge {
         assert_eq!(
             res.status(),
             reqwest::StatusCode::CREATED,
-            "[borda real — criação] Mocambo recusou criar share de {storage_path} \
+            "[borda real — criação] Cafofo recusou criar share de {storage_path} \
              contra o Fuxico real"
         );
         res.json().await.unwrap()
     }
 
     /// Registra um share direto na borda real (mesmo endpoint que o
-    /// Mocambo usa), com ttl e expires_at desencontrados de
+    /// Cafofo usa), com ttl e expires_at desencontrados de
     /// propósito, para provar a regra do prazo mais curto no PHP.
-    async fn direct_edge_share(&self, mocambo_token: &str, ttl: &str, expires_at: i64) -> String {
+    async fn direct_edge_share(&self, cafofo_token: &str, ttl: &str, expires_at: i64) -> String {
         let res = self
             .client
-            .post(format!("{}/api/mocambo/share", self.edge_base))
-            .header("x-mocambo-validation-token", VALIDATION_TOKEN)
+            .post(format!("{}/api/cafofo/share", self.edge_base))
+            .header("x-cafofo-validation-token", VALIDATION_TOKEN)
             .json(&json!({
-                "mocambo_token": mocambo_token,
-                "mocambo_stream_url": format!(
+                "cafofo_token": cafofo_token,
+                "cafofo_stream_url": format!(
                     "{}/api/internal/stream/{}",
-                    self.base, mocambo_token
+                    self.base, cafofo_token
                 ),
                 "file_name": "e2e-relatorio-real.txt",
                 "mime_type": "text/plain",
@@ -1222,7 +1222,7 @@ impl RealEdge {
 // ---------------------------------------------------------------------------
 // Fluxo 2 (borda real) — share via Fuxico PHP: stream, revogação e
 // prazo mais curto provados contra o PHP, não contra o dublê.
-// Origem: ADR-002; fuxico#64/#65; mocambo#86.
+// Origem: ADR-002; fuxico#64/#65; cafofo#86.
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -1237,16 +1237,16 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
         "[fluxo 2 real — preparo] upload do arquivo a compartilhar falhou"
     );
 
-    // Passo 1: Mocambo cria o share chamando o Fuxico real.
+    // Passo 1: Cafofo cria o share chamando o Fuxico real.
     let share = h.create_share("Drive/e2e-relatorio-real.txt", "24h").await;
     let token = share["token"].as_str().unwrap().to_string();
     let slug = share["fuxico_slug"].as_str().unwrap().to_string();
     assert!(
         token.starts_with("moca_tok_"),
-        "[fluxo 2 real — criação] token do Mocambo fora do formato esperado"
+        "[fluxo 2 real — criação] token do Cafofo fora do formato esperado"
     );
 
-    // Passo 2: stream pela borda real responde com os bytes do Mocambo.
+    // Passo 2: stream pela borda real responde com os bytes do Cafofo.
     let (status, bytes) = h.edge_get(&slug).await;
     assert_eq!(
         status,
@@ -1255,10 +1255,10 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
     );
     assert_eq!(
         bytes, content,
-        "[fluxo 2 real — stream] bytes da borda real divergem do arquivo no Mocambo"
+        "[fluxo 2 real — stream] bytes da borda real divergem do arquivo no Cafofo"
     );
 
-    // Passo 3: prazo mais curto, direção expires_at do Mocambo:
+    // Passo 3: prazo mais curto, direção expires_at do Cafofo:
     // registro direto na borda com ttl longo (30d) e expires_at
     // curto (agora + 3s) — a página tem de morrer pelo expires_at.
     let share2 = h.create_share("Drive/e2e-relatorio-real.txt", "24h").await;
@@ -1275,7 +1275,7 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
         status,
         reqwest::StatusCode::NOT_FOUND,
         "[fluxo 2 real — prazo mais curto] Fuxico real ignorou o expires_at curto \
-         do Mocambo (ttl da borda era 30d)"
+         do Cafofo (ttl da borda era 30d)"
     );
 
     // Passo 4: prazo mais curto, direção ttl da borda: expires_at
@@ -1294,10 +1294,10 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
         status,
         reqwest::StatusCode::NOT_FOUND,
         "[fluxo 2 real — prazo mais curto] Fuxico real ignorou o ttl curto da \
-         borda (expires_at do Mocambo era +1h)"
+         borda (expires_at do Cafofo era +1h)"
     );
 
-    // Passo 5: revogar no Mocambo derruba o stream (410) e a página
+    // Passo 5: revogar no Cafofo derruba o stream (410) e a página
     // da borda real para de servir o conteúdo (404 do item apagado
     // pela revogação, ou 410 propagado do stream — os dois são a
     // proteção funcionando; o dublê devolvia sempre 410).
@@ -1327,10 +1327,10 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
     assert!(
         status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE,
         "[fluxo 2 real — revogação] borda real continuou servindo após revogação \
-         no Mocambo (status {status})"
+         no Cafofo (status {status})"
     );
 
-    // Passo 6: share expirado no Mocambo responde 410 no stream.
+    // Passo 6: share expirado no Cafofo responde 410 no stream.
     h.db.create_share(&ShareRecord {
         id: "share_e2e_real_expirado".to_string(),
         token: "moca_tok_e2e_real_expirado".to_string(),
@@ -1362,7 +1362,7 @@ async fn fluxo2_share_borda_real_stream_revogacao_e_prazo_mais_curto() {
 // ---------------------------------------------------------------------------
 // Fluxo 6 (borda real) — planilha compartilhada: render do Fuxico
 // PHP via binário joaju-planilhas + download íntegro dos bytes.
-// Origem: ADR-005; fuxico#67; mocambo#86. A fixture é um .xlsx
+// Origem: ADR-005; fuxico#67; cafofo#86. A fixture é um .xlsx
 // mínimo de verdade (gerado uma vez, células conhecidas: "Item",
 // "Qtd", "Caneta e2e", 3 e 1655.35 — que o render formata "1655,35").
 // ---------------------------------------------------------------------------
@@ -1426,6 +1426,6 @@ async fn fluxo6_render_na_borda_real() {
     assert_eq!(
         res.bytes().await.unwrap().as_ref(),
         xlsx,
-        "[fluxo 6 real — download] bytes baixados divergem do .xlsx no Mocambo"
+        "[fluxo 6 real — download] bytes baixados divergem do .xlsx no Cafofo"
     );
 }

@@ -157,9 +157,9 @@ fn artefatos_nomeados_pela_versao_canonica() {
         "os builds devem subir os produtos como artefatos do Actions"
     );
     for nome in [
-        "mocambo-multiarch-${{ steps.meta.outputs.version }}",
-        "mocambo-apk-${{ steps.meta.outputs.version }}",
-        "mocambo-site-${{ steps.meta.outputs.version }}",
+        "cafofo-multiarch-${{ steps.meta.outputs.version }}",
+        "cafofo-apk-${{ steps.meta.outputs.version }}",
+        "cafofo-site-${{ steps.meta.outputs.version }}",
     ] {
         assert!(w.contains(nome), "artefato nomeado pela canônica: {nome}");
     }

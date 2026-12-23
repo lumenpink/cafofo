@@ -4,10 +4,10 @@
 //! servidor real. A montagem FUSE em si não roda aqui (sem
 //! `/dev/fuse` no ambiente), declarado na spec.
 
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::drive::{
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::drive::{
     sha256_hex, DriveConfig, DriveCore, DriveError, HttpRemote, Remote, RemoteFile, RemoteManifest,
     UploadOutcome,
 };
@@ -94,7 +94,7 @@ impl Remote for FakeRemote {
                 sha256: sha256_hex(&f.bytes),
                 size: f.bytes.len() as i64,
                 mtime: f.mtime,
-                pinned: mocambo::sync::is_pinned(path, &s.pinned),
+                pinned: cafofo::sync::is_pinned(path, &s.pinned),
                 favorite: false,
             })
             .collect();

@@ -1,9 +1,9 @@
 use axum::body::{to_bytes, Body};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::{Database, SharePermission};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::{Database, SharePermission};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use tempfile::TempDir;

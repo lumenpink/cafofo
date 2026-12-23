@@ -10,7 +10,7 @@
 # falha com ERR_APK_TOOL_MISSING — a conferência nunca é pulada em silêncio.
 #
 # Uso: scripts/verify-apk-version.sh [CAMINHO_DO_APK]
-#   APK padrão: site/mocambo.apk
+#   APK padrão: site/cafofo.apk
 #   AAPT: caminho de um binário aapt/aapt2 alternativo (testes e runners
 #   sem SDK no PATH). Sem AAPT e sem aapt no PATH, usa a imagem hermética
 #   gost-ci-flutter via docker, quando disponível localmente.
@@ -18,7 +18,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-APK="${1:-$REPO_ROOT/site/mocambo.apk}"
+APK="${1:-$REPO_ROOT/site/cafofo.apk}"
 
 fail() {
     echo "❌ $1" >&2

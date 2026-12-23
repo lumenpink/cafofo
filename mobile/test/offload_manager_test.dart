@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocambo_mobile/config/app_config.dart';
-import 'package:mocambo_mobile/models/media_item.dart';
-import 'package:mocambo_mobile/services/api_client.dart';
-import 'package:mocambo_mobile/services/offload_manager.dart';
+import 'package:cafofo_mobile/config/app_config.dart';
+import 'package:cafofo_mobile/models/media_item.dart';
+import 'package:cafofo_mobile/services/api_client.dart';
+import 'package:cafofo_mobile/services/offload_manager.dart';
 
 class MockApiClient extends ApiClient {
   final Set<String> existingHashes;

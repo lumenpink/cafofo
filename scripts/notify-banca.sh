@@ -1,5 +1,5 @@
 #!/bin/bash
-# mocambo#85: publica os binários puros da CLI no storage público da
+# cafofo#85: publica os binários puros da CLI no storage público da
 # Banca (bucket R2) e emite o repository_dispatch `release-published`
 # para lumen/banca, no formato que scripts/banca_pipeline.py consome.
 #
@@ -10,7 +10,7 @@
 #
 # Sem --upload/--dispatch, só monta e imprime o payload (client_payload).
 # --upload:   wrangler r2 object put de cada binário puro e do seu
-#             `<arquivo>.sha256` em twolp-bucket/downloads/mocambo/<canal>/
+#             `<arquivo>.sha256` em twolp-bucket/downloads/cafofo/<canal>/
 #             (a auditoria da Banca faz HEAD no artefato e no .sha256).
 # --dispatch: POST /api/v1/repos/lumen/banca/dispatches com
 #             event_type=release-published (token em $BANCA_DISPATCH_TOKEN,
@@ -58,7 +58,7 @@ target_for() {
 ASSETS_JSON=""
 FIRST=1
 for PLATFORM in linux-amd64 linux-arm64 windows-amd64; do
-    FILE="${DIR}/mocambo-${VERSION}-${PLATFORM}"
+    FILE="${DIR}/cafofo-${VERSION}-${PLATFORM}"
     [ -f "$FILE" ] || continue
     TARGET="$(target_for "$PLATFORM")"
     SHA="$(sha256sum "$FILE" | awk '{print $1}')"
@@ -67,14 +67,14 @@ for PLATFORM in linux-amd64 linux-arm64 windows-amd64; do
 
     if [ $DO_UPLOAD -eq 1 ]; then
         if [ $DRY_RUN -eq 1 ]; then
-            echo "[dry-run] put ${BUCKET}/downloads/mocambo/${CHANNEL}/${NAME}"
-            echo "[dry-run] put ${BUCKET}/downloads/mocambo/${CHANNEL}/${NAME}.sha256"
+            echo "[dry-run] put ${BUCKET}/downloads/cafofo/${CHANNEL}/${NAME}"
+            echo "[dry-run] put ${BUCKET}/downloads/cafofo/${CHANNEL}/${NAME}.sha256"
         else
-            npx wrangler r2 object put "${BUCKET}/downloads/mocambo/${CHANNEL}/${NAME}" \
+            npx wrangler r2 object put "${BUCKET}/downloads/cafofo/${CHANNEL}/${NAME}" \
                 --file="$FILE" --remote
             TMP_SHA="$(mktemp)"
             printf '%s  %s\n' "$SHA" "$NAME" > "$TMP_SHA"
-            npx wrangler r2 object put "${BUCKET}/downloads/mocambo/${CHANNEL}/${NAME}.sha256" \
+            npx wrangler r2 object put "${BUCKET}/downloads/cafofo/${CHANNEL}/${NAME}.sha256" \
                 --file="$TMP_SHA" --remote
             rm -f "$TMP_SHA"
         fi
@@ -86,11 +86,11 @@ for PLATFORM in linux-amd64 linux-arm64 windows-amd64; do
 done
 
 if [ $FIRST -eq 1 ]; then
-    echo "nenhum binário puro mocambo-${VERSION}-* encontrado em ${DIR}" >&2
+    echo "nenhum binário puro cafofo-${VERSION}-* encontrado em ${DIR}" >&2
     exit 1
 fi
 
-PAYLOAD="{\"app\":\"mocambo\",\"channel\":\"${CHANNEL}\",\"version\":\"${VERSION}\",\"commit\":\"${COMMIT}\",\"repo_slug\":\"lumen/mocambo\",\"run_id\":\"${GITHUB_RUN_ID:-}\",\"assets\":[${ASSETS_JSON}]}"
+PAYLOAD="{\"app\":\"cafofo\",\"channel\":\"${CHANNEL}\",\"version\":\"${VERSION}\",\"commit\":\"${COMMIT}\",\"repo_slug\":\"lumen/cafofo\",\"run_id\":\"${GITHUB_RUN_ID:-}\",\"assets\":[${ASSETS_JSON}]}"
 
 if [ $DO_DISPATCH -eq 1 ]; then
     TOKEN="${BANCA_DISPATCH_TOKEN:-${GIT_2LP_TOKEN:-}}"

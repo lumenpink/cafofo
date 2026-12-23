@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Mocambo — Script de Assinatura Soberana de APK com Keystore Oficial in.twolp
+# Cafofo — Script de Assinatura Soberana de APK com Keystore Oficial in.twolp
 # ==============================================================================
 set -euo pipefail
 
@@ -11,8 +11,8 @@ if [ -z "$TARGET_APK" ] || [ ! -f "$TARGET_APK" ]; then
     exit 1
 fi
 
-KEYSTORE_PATH="${MOCAMBO_KEYSTORE_PATH:-$HOME/.android/in_twolp_release.keystore}"
-PROPS_PATH="${MOCAMBO_KEYSTORE_PROPS:-$HOME/.android/in_twolp_release.properties}"
+KEYSTORE_PATH="${CAFOFO_KEYSTORE_PATH:-$HOME/.android/in_twolp_release.keystore}"
+PROPS_PATH="${CAFOFO_KEYSTORE_PROPS:-$HOME/.android/in_twolp_release.properties}"
 
 if [ ! -f "$KEYSTORE_PATH" ] || [ ! -f "$PROPS_PATH" ]; then
     echo "ERRO: Keystore ou arquivo de propriedades não encontrado em:"

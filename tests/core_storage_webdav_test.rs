@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use tempfile::TempDir;
 use tower::ServiceExt; // for oneshot
 
@@ -55,9 +55,9 @@ async fn test_webdav_put_and_check_hash() {
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
-    let file_content = b"Hello, Mocambo sovereign storage!";
-    // SHA256 of "Hello, Mocambo sovereign storage!"
-    // echo -n "Hello, Mocambo sovereign storage!" | sha256sum
+    let file_content = b"Hello, Cafofo sovereign storage!";
+    // SHA256 of "Hello, Cafofo sovereign storage!"
+    // echo -n "Hello, Cafofo sovereign storage!" | sha256sum
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(file_content);

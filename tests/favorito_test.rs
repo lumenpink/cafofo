@@ -1,7 +1,7 @@
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::offload::{decide, KeepReason, LocalEntry};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::offload::{decide, KeepReason, LocalEntry};
 use serde_json::{json, Value};
 use tempfile::tempdir;
 use tokio::net::TcpListener;

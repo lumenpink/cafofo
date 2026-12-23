@@ -1,7 +1,7 @@
 //! #12 (fatia XDG): caminhos OpenDesktop, config.toml, precedência de
-//! canal, pin e CLI `mocambo config ...`.
+//! canal, pin e CLI `cafofo config ...`.
 
-use mocambo::user_config::{config_path, effective_channel, state_path, Channel, UserConfig};
+use cafofo::user_config::{config_path, effective_channel, state_path, Channel, UserConfig};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -23,35 +23,35 @@ fn test_caminhos_xdg_com_fallback_e_relativo_ignorado() {
     ]);
     assert_eq!(
         config_path(&e),
-        PathBuf::from("/home/lumen/.config-xdg/mocambo/config.toml")
+        PathBuf::from("/home/lumen/.config-xdg/cafofo/config.toml")
     );
     assert_eq!(
         state_path(&e),
-        PathBuf::from("/home/lumen/.state-xdg/mocambo/update_check.json")
+        PathBuf::from("/home/lumen/.state-xdg/cafofo/update_check.json")
     );
 
     let e = env(&[("HOME", "/home/lumen")]);
     assert_eq!(
         config_path(&e),
-        PathBuf::from("/home/lumen/.config/mocambo/config.toml")
+        PathBuf::from("/home/lumen/.config/cafofo/config.toml")
     );
     assert_eq!(
         state_path(&e),
-        PathBuf::from("/home/lumen/.local/state/mocambo/update_check.json")
+        PathBuf::from("/home/lumen/.local/state/cafofo/update_check.json")
     );
 
     // XDG relativo é inválido pela especificação: cai no fallback.
     let e = env(&[("HOME", "/home/lumen"), ("XDG_CONFIG_HOME", "relativo")]);
     assert_eq!(
         config_path(&e),
-        PathBuf::from("/home/lumen/.config/mocambo/config.toml")
+        PathBuf::from("/home/lumen/.config/cafofo/config.toml")
     );
 }
 
 #[test]
 fn test_roundtrip_toml_e_padroes() {
     let temp = TempDir::new().unwrap();
-    let path = temp.path().join("mocambo/config.toml");
+    let path = temp.path().join("cafofo/config.toml");
 
     let loaded = UserConfig::load(&path).unwrap();
     assert_eq!(loaded.channel, Channel::Stable);
@@ -113,14 +113,14 @@ fn test_precedencia_de_canal() {
 fn test_cli_config_ponta_a_ponta() {
     let temp = TempDir::new().unwrap();
     let run = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_mocambo"))
+        let out = Command::new(env!("CARGO_BIN_EXE_cafofo"))
             .arg("config")
             .args(args)
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg-config"))
             .env("XDG_STATE_HOME", temp.path().join("xdg-state"))
             .output()
-            .expect("spawn mocambo config");
+            .expect("spawn cafofo config");
         (
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -132,7 +132,7 @@ fn test_cli_config_ponta_a_ponta() {
     assert!(ok);
     assert!(stdout.contains("channel = \"stable\""), "{stdout}");
     assert!(
-        stdout.contains("xdg-config/mocambo/config.toml"),
+        stdout.contains("xdg-config/cafofo/config.toml"),
         "{stdout}"
     );
 
@@ -164,5 +164,5 @@ fn test_cli_config_ponta_a_ponta() {
     assert!(!stderr.is_empty());
 
     // Arquivo gravado no caminho XDG, nada no HOME direto.
-    assert!(temp.path().join("xdg-config/mocambo/config.toml").is_file());
+    assert!(temp.path().join("xdg-config/cafofo/config.toml").is_file());
 }

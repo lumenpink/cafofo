@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use serde_json::json;
 use tempfile::TempDir;
 use tower::ServiceExt;

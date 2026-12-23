@@ -9,10 +9,10 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::service_tokens::{hash_token, ServiceTokenScope};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::service_tokens::{hash_token, ServiceTokenScope};
 use serde_json::Value;
 use std::net::SocketAddr;
 use tempfile::TempDir;
@@ -82,7 +82,7 @@ async fn test_tokens_page_served_with_form_and_single_display_warning() {
         html.contains("não será exibido de novo"),
         "página sem o aviso de exibição única"
     );
-    // As opções de escopo nascem do catálogo do Mocambo.
+    // As opções de escopo nascem do catálogo do Cafofo.
     assert!(
         html.contains("value=\"read\"") && html.contains("value=\"rw\""),
         "página sem os escopos do catálogo"
@@ -131,7 +131,7 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
         .as_str()
         .expect("token em claro na criação")
         .to_string();
-    assert!(raw.starts_with("moca_svc_"), "token fora do formato: {raw}");
+    assert!(raw.starts_with("cafo_svc_"), "token fora do formato: {raw}");
     let id = created["id"].as_str().expect("id na criação").to_string();
     assert_eq!(created["escopos"], serde_json::json!(["rw"]));
     assert_eq!(created["dona"], "lumen");
@@ -303,7 +303,7 @@ async fn test_catalog_matches_real_scopes() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let catalogo = body_json(res).await;
-    assert_eq!(catalogo["service"], "mocambo");
+    assert_eq!(catalogo["service"], "cafofo");
     let escopos = catalogo["escopos"].as_array().expect("escopos é array");
     let ids: Vec<&str> = escopos.iter().filter_map(|e| e["id"].as_str()).collect();
     assert_eq!(ids, vec!["read", "rw"], "catálogo fora dos escopos reais");
@@ -378,7 +378,7 @@ async fn test_admin_routes_refuse_service_token_identity() {
         .oneshot(
             Request::builder()
                 .uri("/api/service-tokens")
-                .header("Authorization", "Bearer moca_svc_lixo")
+                .header("Authorization", "Bearer cafo_svc_lixo")
                 .body(Body::empty())
                 .unwrap(),
         )

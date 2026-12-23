@@ -3,9 +3,9 @@ use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::routing::{delete as axum_delete, post};
 use axum::{Json, Router};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::{Database, ShareRecord};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::{Database, ShareRecord};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -32,7 +32,7 @@ impl MockFuxicoState {
 
     fn record_validation_header(&self, headers: &HeaderMap) {
         let value = headers
-            .get("x-mocambo-validation-token")
+            .get("x-cafofo-validation-token")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
         self.validation_headers.lock().unwrap().push(value);
@@ -47,7 +47,7 @@ async fn test_fuxico_share_lifecycle_and_internal_streaming() {
     let mock_app_state = mock_state.clone();
     let mock_fuxico_router = Router::new()
         .route(
-            "/api/mocambo/share",
+            "/api/cafofo/share",
             post({
                 let state = mock_app_state.clone();
                 move |headers: HeaderMap, Json(body): Json<Value>| {
@@ -56,11 +56,11 @@ async fn test_fuxico_share_lifecycle_and_internal_streaming() {
                         state.share_calls.fetch_add(1, Ordering::SeqCst);
                         state.record_validation_header(&headers);
                         assert_eq!(body["file_name"], "relatorio.pdf");
-                        assert!(body["mocambo_token"]
+                        assert!(body["cafofo_token"]
                             .as_str()
                             .unwrap()
                             .starts_with("moca_tok_"));
-                        assert!(body["mocambo_stream_url"]
+                        assert!(body["cafofo_stream_url"]
                             .as_str()
                             .unwrap()
                             .contains("/api/internal/stream/"));
@@ -78,7 +78,7 @@ async fn test_fuxico_share_lifecycle_and_internal_streaming() {
             }),
         )
         .route(
-            "/api/mocambo/share/{slug}",
+            "/api/cafofo/share/{slug}",
             axum_delete({
                 let state = mock_app_state.clone();
                 move |headers: HeaderMap, AxumPath(slug): AxumPath<String>| {
@@ -107,20 +107,20 @@ async fn test_fuxico_share_lifecycle_and_internal_streaming() {
             .unwrap();
     });
 
-    // 2. Configurar ambiente Mocambo
+    // 2. Configurar ambiente Cafofo
     let temp = tempdir().unwrap();
     let mut config = Config::new_for_test(temp.path());
     config.fuxico_base_url = format!("http://{}", mock_addr);
     config.fuxico_api_token = "mestre-token-fuxico".to_string();
     config.fuxico_validation_token = "validacao-teste".to_string();
-    config.mocambo_internal_url = "http://127.0.0.1:8080".to_string();
+    config.cafofo_internal_url = "http://127.0.0.1:8080".to_string();
 
     let db = Database::init(&config.db_path).unwrap();
 
     // Criar arquivo real no disco POSIX
     let drive_dir = config.user_dir("default").join("Drive");
     let file_path = drive_dir.join("relatorio.pdf");
-    let file_content = b"PDF-1.4 Mock Stream Payload For Mocambo Share Test";
+    let file_content = b"PDF-1.4 Mock Stream Payload For Cafofo Share Test";
     tokio::fs::write(&file_path, file_content).await.unwrap();
 
     // Registrar arquivo no banco de dados local
@@ -134,7 +134,7 @@ async fn test_fuxico_share_lifecycle_and_internal_streaming() {
     )
     .unwrap();
 
-    // 3. Iniciar App Mocambo com porta efêmera
+    // 3. Iniciar App Cafofo com porta efêmera
     let app = create_app(config.clone(), db.clone()).await.unwrap();
     let moca_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let moca_addr = moca_listener.local_addr().unwrap();
@@ -278,7 +278,7 @@ async fn test_webdav_delete_revokes_active_share() {
     let mock_app_state = mock_state.clone();
     let mock_fuxico_router = Router::new()
         .route(
-            "/api/mocambo/share",
+            "/api/cafofo/share",
             post({
                 let state = mock_app_state.clone();
                 move |Json(_body): Json<Value>| {
@@ -298,7 +298,7 @@ async fn test_webdav_delete_revokes_active_share() {
             }),
         )
         .route(
-            "/api/mocambo/share/{slug}",
+            "/api/cafofo/share/{slug}",
             axum_delete({
                 let state = mock_app_state.clone();
                 move |AxumPath(slug): AxumPath<String>| {
@@ -412,7 +412,7 @@ async fn spawn_mock_fuxico(delete_status: StatusCode) -> (String, Arc<MockFuxico
     let delete_state = state.clone();
     let router = Router::new()
         .route(
-            "/api/mocambo/share",
+            "/api/cafofo/share",
             post(move |Json(body): Json<Value>| {
                 let state = share_state.clone();
                 async move {
@@ -430,7 +430,7 @@ async fn spawn_mock_fuxico(delete_status: StatusCode) -> (String, Arc<MockFuxico
             }),
         )
         .route(
-            "/api/mocambo/share/{slug}",
+            "/api/cafofo/share/{slug}",
             axum_delete(move |AxumPath(slug): AxumPath<String>| {
                 let state = delete_state.clone();
                 async move {
@@ -450,7 +450,7 @@ async fn spawn_mock_fuxico(delete_status: StatusCode) -> (String, Arc<MockFuxico
     (format!("http://{}", addr), state)
 }
 
-async fn spawn_mocambo_com_arquivo(mock_base_url: &str) -> (String, Database, tempfile::TempDir) {
+async fn spawn_cafofo_com_arquivo(mock_base_url: &str) -> (String, Database, tempfile::TempDir) {
     let temp = tempdir().unwrap();
     let mut config = Config::new_for_test(temp.path());
     config.fuxico_base_url = mock_base_url.to_string();
@@ -492,7 +492,7 @@ fn agora_unix() -> i64 {
 #[tokio::test]
 async fn test_ttl_vira_expires_at_gravado_enviado_e_devolvido() {
     let (mock_url, mock_state) = spawn_mock_fuxico(StatusCode::OK).await;
-    let (base_url, db, _temp) = spawn_mocambo_com_arquivo(&mock_url).await;
+    let (base_url, db, _temp) = spawn_cafofo_com_arquivo(&mock_url).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     let antes = agora_unix();
@@ -519,7 +519,7 @@ async fn test_ttl_vira_expires_at_gravado_enviado_e_devolvido() {
 #[tokio::test]
 async fn test_ttl_invalido_recusa_sem_chamar_o_fuxico() {
     let (mock_url, mock_state) = spawn_mock_fuxico(StatusCode::OK).await;
-    let (base_url, _db, _temp) = spawn_mocambo_com_arquivo(&mock_url).await;
+    let (base_url, _db, _temp) = spawn_cafofo_com_arquivo(&mock_url).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     let res = client
@@ -536,7 +536,7 @@ async fn test_ttl_invalido_recusa_sem_chamar_o_fuxico() {
 #[tokio::test]
 async fn test_revogar_com_fuxico_falhando_mantem_revogacao_local() {
     let (mock_url, _mock_state) = spawn_mock_fuxico(StatusCode::INTERNAL_SERVER_ERROR).await;
-    let (base_url, db, _temp) = spawn_mocambo_com_arquivo(&mock_url).await;
+    let (base_url, db, _temp) = spawn_cafofo_com_arquivo(&mock_url).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     let res = client
@@ -572,7 +572,7 @@ async fn test_revogar_com_fuxico_falhando_mantem_revogacao_local() {
 #[tokio::test]
 async fn test_stream_de_share_expirado_responde_410() {
     let (mock_url, _mock_state) = spawn_mock_fuxico(StatusCode::OK).await;
-    let (base_url, db, _temp) = spawn_mocambo_com_arquivo(&mock_url).await;
+    let (base_url, db, _temp) = spawn_cafofo_com_arquivo(&mock_url).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     db.create_share(&ShareRecord {

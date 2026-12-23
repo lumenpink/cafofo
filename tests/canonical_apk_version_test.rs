@@ -79,7 +79,7 @@ fn run_verify(version_name: &str, version_code: &str) -> Output {
     let dir = tempfile::tempdir().expect("tempdir");
     let stub = dir.path().join("aapt-stub");
     let badging = format!(
-        "package: name='in.twolp.mocambo' versionCode='{version_code}' versionName='{version_name}' platformBuildVersionName='14' platformBuildVersionCode='34'"
+        "package: name='in.twolp.cafofo' versionCode='{version_code}' versionName='{version_name}' platformBuildVersionName='14' platformBuildVersionCode='34'"
     );
     let mut file = std::fs::File::create(&stub).expect("criar stub de aapt");
     writeln!(file, "#!/bin/bash").unwrap();

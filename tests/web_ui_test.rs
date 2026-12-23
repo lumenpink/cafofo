@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use std::fs;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -42,7 +42,7 @@ async fn test_web_ui_html_endpoint() {
         .await
         .unwrap();
     let body_str = String::from_utf8_lossy(&body);
-    assert!(body_str.contains("Mocambo"));
+    assert!(body_str.contains("Cafofo"));
     assert!(body_str.contains("id=\"search-input\""));
     assert!(body_str.contains("id=\"file-grid\""));
 

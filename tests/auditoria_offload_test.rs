@@ -1,4 +1,4 @@
-use mocambo::offload::{audit_old_files, decide, AuditAction, AuditEntry, KeepReason, LocalEntry};
+use cafofo::offload::{audit_old_files, decide, AuditAction, AuditEntry, KeepReason, LocalEntry};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 

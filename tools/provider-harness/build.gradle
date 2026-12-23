@@ -1,8 +1,8 @@
 // Harness de prova do DocumentsProvider (#98): compila o
-// MocamboDocumentsProvider.kt REAL do app (nada de cópia — a
+// CafofoDocumentsProvider.kt REAL do app (nada de cópia — a
 // fonte é copiada do mobile/ num passo de build, então o que
 // roda aqui é sempre o fonte atual do app) e o exercita via
-// Robolectric contra um servidor Mocambo de verdade.
+// Robolectric contra um servidor Cafofo de verdade.
 // Contrato: docs/dev/documents-provider.md. Uso: run.sh.
 
 plugins {
@@ -17,13 +17,13 @@ repositories {
 
 // Fonte única do provedor: o arquivo do app, copiado pra área de
 // build a cada compilação. Se o app mudar, o harness muda junto.
-def providerSource = file('../../mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt')
+def providerSource = file('../../mobile/android/app/src/main/kotlin/in/twolp/cafofo/CafofoDocumentsProvider.kt')
 def generatedProviderDir = layout.buildDirectory.dir('generated/provider-src')
 
 tasks.register('syncProviderSource', Copy) {
     inputs.file(providerSource)
     from(providerSource)
-    into(generatedProviderDir.map { it.dir('in/twolp/mocambo') })
+    into(generatedProviderDir.map { it.dir('in/twolp/cafofo') })
 }
 
 sourceSets {
@@ -146,8 +146,8 @@ test {
     // pfd.close() lançou InaccessibleObjectException. Só este
     // pacote entra: é o único com evidência na pilha atual.
     jvmArgs '--add-opens', 'java.base/java.io=ALL-UNNAMED'
-    systemProperty 'mocambo.baseUrl', System.getProperty('mocambo.baseUrl', '')
-    systemProperty 'mocambo.mode', System.getProperty('mocambo.mode', 'healthy')
+    systemProperty 'cafofo.baseUrl', System.getProperty('cafofo.baseUrl', '')
+    systemProperty 'cafofo.mode', System.getProperty('cafofo.mode', 'healthy')
     testLogging {
         events 'passed', 'failed', 'skipped'
         showStandardStreams = true
