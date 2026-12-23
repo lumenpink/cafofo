@@ -1,97 +1,138 @@
-# Administração web de tokens de serviço (#110)
+# Tokens de serviço — crate `cara-cracha` (#125; base #49/#110)
 
-Contrato permanente da interface web de administração de tokens
-de serviço (`moca_svc_...`, nascidos no #49), servida pelo próprio
-servidor Mocambo. Vale para a página em `/tokens` e para as rotas
-`GET|POST /api/service-tokens` e `DELETE /api/service-tokens/{id}`.
+Contrato permanente dos tokens de serviço do Mocambo
+(`moca_svc_...`, nascidos no #49, com administração web do #110).
+Desde o #125 a implementação é a crate compartilhada
+**`cara-cracha`** (módulo `tokens`), da Forma Tulipa de Autenticar:
+o Mocambo é o adotante de referência da crate. Este documento é o
+contrato do serviço; o contrato comum dos adotantes é o
+`docs/contrato.md` do repositório `lumen/cara-cracha` (§3).
 
-## Estado de fato (conferido em 2026-12-21, por leitura do código)
+## Arquitetura
 
-- Token de serviço só nascia pela **CLI no host**
-  (`create-service-token`, `list-service-tokens`,
-  `revoke-service-token` em `src/main.rs`). O roteador não tinha
-  nenhuma rota de administração de tokens.
-- A loja já é única no banco: `create_service_token`,
-  `list_service_tokens` e `revoke_service_token` em `src/db`
-  operam a tabela `service_tokens`, onde fica **só o hash
-  SHA-256** do token; o valor em claro só existe na criação.
-- A guarda `ensure_not_service_token` (`src/auth.rs`) já existe:
-  identidade vinda de token de serviço recebe `403` — token não
-  cunha token.
-- Sem essa tela, emitir a credencial que clientes WebDAV sem
-  sessão web da Authelia exigem (o caso do #63, Windows da Lisi:
-  WebClient só faz Basic, e a credencial aceita é o token como
-  senha) exigia console no host. Este ticket remove o console
-  do caminho.
+- Dependência: `cara-cracha = "=0.1.0-dev.1"` do registro da
+  Gambi (pin exato, como os demais consumidores da casa). Entram
+  o núcleo puro (`ServicoTokens`), o adaptador SQLite
+  (`LojaSqlite`) e o adaptador axum (rotas do contrato + página).
+- O Mocambo declara o próprio **catálogo** e a **configuração**
+  (`src/tokens.rs`): serviço `mocambo`, prefixo `moca_svc_`.
+- As rotas da crate são mergeadas na raiz do roteador do Mocambo:
+  `GET /tokens` (página da crate), `GET|POST /api/service-tokens`,
+  `DELETE /api/service-tokens/{id}` e
+  `GET /api/service-tokens/catalog`. A página `/tokens` é a
+  montagem da crate — nenhum HTML de tokens é mantido neste repo.
+- A **verificação de uso** (Bearer ou senha Basic, molde do #49)
+  também passa pelo núcleo da crate (`verificar`), chamada pela
+  extração de identidade (`src/auth.rs`) através da `Database`.
+  O resultado é traduzido para o `VerifiedServiceToken` interno:
+  escopo efetivo `rw` se a lista de escopos contém `rw`, senão
+  `read`; grupos são as restrições do tipo `grupo`.
+- A **CLI de emergência** (`create-service-token`,
+  `list-service-tokens`, `revoke-service-token`) continua no
+  binário, sobre a MESMA loja da crate, via `Database` — os
+  `--groups` da CLI viram restrições do tipo `grupo` na criação.
 
-## Contrato
+## Catálogo de escopos do Mocambo
 
-- **Loja única, sem caminho paralelo**: a web usa as MESMAS
-  funções do banco da CLI. Token criado na web aparece no
-  `list-service-tokens` da CLI e vice-versa.
-- **Página** em `/tokens`, no espírito da tela de conflitos
-  (#60): lista os tokens da usuária, cria e revoga. A página
-  principal ganha um link "Tokens" ao lado do de "Conflitos".
-- **Identidade**: as rotas de administração extraem a identidade
-  como as demais (`extract_identity`: token apresentado tem
-  precedência e precisa verificar; senão vale o `Remote-User`
-  do proxy confiável/Authelia) e aplicam
-  `ensure_not_service_token` — identidade de token de serviço é
-  **recusada com 403** em listar, criar e revogar.
-- **Escopo por usuária**: listar, criar e revogar operam sempre
-  com o `user_id` da identidade da sessão. Não há parâmetro que
-  peça os tokens de outra usuária; revogar id de outra é como
-  revogar id inexistente (`404`).
-- **Criar** (`POST /api/service-tokens`): corpo JSON com `name`
-  (obrigatório, não vazio), `scope` (`read` ou `rw`; ausente =
-  `read`, como o padrão da CLI) e `expires_days` (opcional;
-  ausente = 365 dias, o padrão do modelo). Os grupos do token
-  web nascem vazios, como no padrão da CLI sem `--groups`.
-  A resposta (`201`) traz os metadados e o campo `token` com o
-  valor em claro **uma única vez**; a página o exibe num bloco
-  de aviso ("guarde agora: não será exibido de novo") e não o
-  persiste em lugar nenhum — nem storage do navegador, nem a
-  listagem, que só tem metadados.
-- **Listar** (`GET /api/service-tokens`): só metadados (`id`,
-  `name`, `scope`, `groups`, `created_at`, `expires_at`,
-  `revoked`) — nunca token, nunca hash.
-- **Revogar** (`DELETE /api/service-tokens/{id}`): marca
-  `revoked`; o uso seguinte do token é `401` (a verificação do
-  #49 já recusa revogado). Revogar id inexistente ou de outra
-  usuária devolve `404`.
-- **Auditoria**: criar e revogar pela web são registrados na
-  MESMA `service_token_audit` dos acessos, via
-  `audit_service_token_access` com o id do token afetado e a
-  rota de administração como `route` — quem cunhou ou revogou
-  fica rastreável pelo mesmo trilho.
-- **Fora do contrato**: criar conta na Authelia/LLDAP ou gerenciar
-  usuárias (a Authelia é a dona das contas); mudar o modelo do
-  token (formato, hash, escopos, validade padrão) ou a CLI;
-  links públicos de compartilhamento (`shares`).
+Publicado em `GET /api/service-tokens/catalog` e conferido contra
+os escopos reais da validação (`src/auth.rs`/`src/db`):
+
+| id     | rótulo            | risco   | restrições aceitas |
+|--------|-------------------|---------|--------------------|
+| `read` | Leitura           | leitura | `grupo`            |
+| `rw`   | Leitura e escrita | escrita | `grupo`            |
+
+Decisão registrada: os ids são os escopos reais herdados do #49
+(`read`/`rw`), não os ids ilustrativos do exemplo do contrato da
+crate — renomear quebraria os tokens já emitidos e a checagem de
+escopo da autenticação, sem ganho. O teto de validade segue a
+regra comum: 365 dias para `leitura`/`escrita` (a API recusa
+acima do teto; a CLI idem, via núcleo).
+
+## Armazenamento e migração
+
+- A loja da crate vive no **mesmo arquivo** do banco do Mocambo
+  (o caminho é a configuração do app, `MOCAMBO_DB_PATH`), nas
+  tabelas próprias da crate (`cara_cracha_tokens`,
+  `cara_cracha_token_escopos`, `cara_cracha_token_restricoes`,
+  `cara_cracha_token_auditoria`), aplicadas pela `LojaSqlite` na
+  abertura.
+- **Migração zero, não destrutiva**: na abertura do banco
+  (`Database::init`), as linhas da tabela legada `service_tokens`
+  são carregadas para a loja da crate pela porta `LojaTokens`
+  (id, dona, nome, hash, criação, expiração, revogação; o escopo
+  vira a lista de escopos; os `groups` viram restrições do tipo
+  `grupo`; a auditoria legada do token é copiada junto). A
+  operação é idempotente: token já presente na loja é pulado.
+  As tabelas legadas (`service_tokens`, `service_token_audit`)
+  ficam intactas no arquivo, mas nada mais lê ou escreve nelas —
+  a loja única passa a ser a da crate. Token criado antes da
+  troca segue válido, com o mesmo valor, escopo e grupos.
+- Só o hash SHA-256 persiste; o valor em claro só existe na
+  resposta da criação (regra comum 1/2).
+
+## Identidade e guardas nas rotas de gestão
+
+- A sessão é a da Authelia (`Remote-User`/`Remote-Groups`), como
+  no adaptador da crate. Guarda herdada do #110 e mantida na
+  adoção: cabeçalho `Remote-*` só é aceito vindo de proxy
+  confiável (`trusted_proxy_cidrs`, a mesma regra do
+  `extract_identity`) — um middleware sobre as rotas da crate
+  devolve `403` quando o cabeçalho chega de origem não confiável.
+- Token de serviço apresentado às rotas de gestão: válido →
+  `403` (token não gerencia token); inválido/expirado/revogado →
+  `401` sem fallback (regras comuns 5 e 8), decidido pelo núcleo.
+- Gestão em nome de identidade de serviço (regra comum 9): o
+  Mocambo **não declara identidades de serviço gerenciáveis**
+  nesta adoção (`ConfigGestao` com lista vazia) — cada usuária
+  administra só os próprios tokens, como no #110.
+
+## Formas da API (contrato §3.1 da crate)
+
+- Criar: `POST /api/service-tokens` com `nome`, `escopos`
+  (lista de ids do catálogo) e `validade_dias` (obrigatória,
+  dentro do teto). Resposta `201` com os metadados e o campo
+  `token` em claro, uma única vez.
+- Listar: `GET /api/service-tokens` — só metadados (`id`,
+  `dona`, `nome`, `identificacao`, `escopos`, `restricoes`,
+  `criado_em`, `expira_em`, `ultimo_uso`, `revogado`).
+- Revogar: `DELETE /api/service-tokens/{id}` — efeito imediato;
+  o uso seguinte do token é `401`. Id de outra usuária é `404`.
+- Catálogo: `GET /api/service-tokens/catalog` — o JSON do
+  catálogo acima, para o painel de gestão renderizar a criação
+  sem conhecer a ACL interna.
+
+Nota de compatibilidade: as formas JSON são as do contrato comum
+da crate (que sucede as formas locais do #110: `name`/`scope`/
+`expires_days`); rotas, semântica e a loja única são as mesmas.
 
 ## Prova de aceite
 
-`scripts/e2e-tokens-web-local.sh`: sobe o servidor real com
-`MOCAMBO_REQUIRE_AUTH=1` e a identidade humana simulada como em
-produção (cabeçalho `Remote-User` a partir do loopback, que a
-config padrão já trata como proxy confiável — é assim que a
-bancada simula a Authelia) e exercita o aceite do #110:
+`scripts/e2e-tokens-web-local.sh`, contra o servidor real com
+`MOCAMBO_REQUIRE_AUTH=1` e a sessão simulada como em produção
+(`Remote-User` a partir do loopback confiável):
 
-1. cria pela CLI um token da usuária antes de subir (semente);
-2. cria um token `rw` pela rota web e captura o valor exibido
-   uma vez;
-3. usa o token web como senha Basic (`usuária:token`) num PUT
-   WebDAV e confere o arquivo no servidor por listagem e sha256;
-4. a listagem web mostra o token novo E o da CLI, e o
-   `list-service-tokens` da CLI mostra o da web (loja única nos
-   dois sentidos);
-5. revoga o token web pela web: o uso seguinte é `401`;
-6. as rotas de administração autenticadas COM um token de
-   serviço são recusadas (`403`);
-7. recarregar `GET /tokens` e a listagem não expõe nenhum token
-   em claro.
+1. semeia um token **legado** direto na tabela `service_tokens`
+   (hash de um valor conhecido, escopo `rw`, com grupo) antes de
+   subir — depois do boot ele autentica (migração zero) e o grupo
+   vale na ACL;
+2. cria um token `rw` pela API da crate e captura o valor
+   exibido uma vez;
+3. usa o token novo como senha Basic num PUT WebDAV e confere o
+   arquivo por listagem e sha256;
+4. a listagem da API mostra o token novo, o legado migrado e o
+   criado pela CLI; o `list-service-tokens` da CLI mostra o da
+   web (loja única nos dois sentidos);
+5. `GET /api/service-tokens/catalog` responde o catálogo e os
+   ids conferem com os escopos aceitos na criação;
+6. revoga o token novo pela API: o uso seguinte é `401`;
+   revoga o da CLI pela CLI: idem;
+7. as rotas de gestão autenticadas COM token de serviço são
+   recusadas (`403` com token válido);
+8. `GET /tokens` serve a página da crate e nenhuma listagem
+   expõe token em claro.
 
 Os testes Rust de `tests/service_tokens_web_test.rs` cobrem o
-contrato das rotas (criar/listar/revogar, escopo por usuária,
-recusa de identidade-token, auditoria das ações e a página
-servida com o formulário e o aviso de exibição única).
+contrato das rotas na nova forma, e `tests/service_token_test.rs`
+o comportamento da loja via `Database` (criar/verificar/revogar,
+migração do legado e teto de validade).
