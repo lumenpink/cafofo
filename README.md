@@ -1,6 +1,8 @@
-# mocambo
+# cafofo
 
-Armazenamento em nuvem pessoal, motor WebDAV e descarregamento inteligente
+![Logo do Cafofo: casinha de barro com a porta acesa](logo.png)
+
+**Cafofo** (ca-fo-fo): o cantinho aconchegante onde a gente mora — e onde os arquivos da casa moram. Armazenamento em nuvem pessoal, motor WebDAV e descarregamento inteligente. Até 2026-12-23 o serviço se chamava Mocambo; a decisão e o mapa da renomeação estão em `docs/dev/renomeacao-cafofo.md`.
 
 ## 📋 Conformidade GOST
 
@@ -17,7 +19,7 @@ Este projeto adota a norma técnica **[GOST](.gost/GOST.md)** v3.0.0 (Perfil Kol
 ```bash
 # Clonar o repositório
 git clone <url-do-repositorio>
-cd mocambo
+cd cafofo
 
 # Verificar conformidade
 cccp check --strict
