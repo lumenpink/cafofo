@@ -9,6 +9,7 @@ WORKDIR /usr/src/mocambo
 
 # Copia arquivos do projeto
 COPY Cargo.toml Cargo.lock ./
+COPY .cargo ./.cargo
 COPY src ./src
 
 # Compilação estática musl em modo release
