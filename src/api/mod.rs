@@ -145,17 +145,15 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/conflitos", get(crate::web_ui::conflicts_page_handler))
         .route("/conflicts", get(crate::web_ui::conflicts_page_handler))
-        .route("/tokens", get(crate::web_ui::service_tokens_page_handler))
-        .route(
-            "/api/service-tokens",
-            get(crate::web_ui::list_service_tokens_handler)
-                .post(crate::web_ui::create_service_token_handler),
-        )
-        .route(
-            "/api/service-tokens/{id}",
-            delete(crate::web_ui::revoke_service_token_handler),
-        )
-        .with_state(state)
+        .with_state(state.clone())
+        // Tokens de serviço: rotas e página da crate cara-cracha
+        // (#125), sobre a mesma loja da CLI/autenticação. O roteador
+        // da crate já nasce com o estado dela aplicado, então a
+        // fusão acontece depois do `with_state` deste roteador.
+        .merge(crate::tokens::rotas_tokens(
+            state.db.tokens_loja(),
+            state.config.trusted_proxy_cidrs.clone(),
+        ))
 }
 
 async fn healthcheck() -> impl IntoResponse {

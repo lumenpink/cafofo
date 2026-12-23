@@ -99,7 +99,10 @@ async fn test_tokens_page_served_with_form_and_single_display_warning() {
         .await
         .unwrap();
     let home = String::from_utf8_lossy(&body);
-    assert!(home.contains("href=\"/tokens\""), "home sem link pros tokens");
+    assert!(
+        home.contains("href=\"/tokens\""),
+        "home sem link pros tokens"
+    );
 }
 
 #[tokio::test]
@@ -153,13 +156,19 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     let list = body_json(res).await;
     let items = list.as_array().expect("lista é um array");
     let names: Vec<&str> = items.iter().filter_map(|t| t["nome"].as_str()).collect();
-    assert!(names.contains(&"web-rw"), "lista sem o token web: {names:?}");
+    assert!(
+        names.contains(&"web-rw"),
+        "lista sem o token web: {names:?}"
+    );
     assert!(
         names.contains(&"semente-cli"),
         "lista sem o token da CLI (loja única): {names:?}"
     );
     let serialized = list.to_string();
-    assert!(!serialized.contains(&raw), "listagem vazou o token em claro");
+    assert!(
+        !serialized.contains(&raw),
+        "listagem vazou o token em claro"
+    );
     assert!(
         !serialized.contains(&seed.token),
         "listagem vazou o token da CLI em claro"
@@ -185,7 +194,11 @@ async fn test_create_list_revoke_flow_single_store_and_audit() {
     let res = fx
         .app
         .clone()
-        .oneshot(req_as("DELETE", &format!("/api/service-tokens/{id}"), "lumen"))
+        .oneshot(req_as(
+            "DELETE",
+            &format!("/api/service-tokens/{id}"),
+            "lumen",
+        ))
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
@@ -344,7 +357,12 @@ async fn test_admin_routes_refuse_service_token_identity() {
         } else {
             Body::empty()
         };
-        let res = fx.app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+        let res = fx
+            .app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
         assert_eq!(
             res.status(),
             StatusCode::FORBIDDEN,
@@ -381,9 +399,11 @@ async fn test_remote_user_from_untrusted_proxy_is_refused() {
     // confiáveis: a guarda herdada do #110 recusa com 403, como o
     // extract_identity faz nas demais rotas.
     let mut req = req_as("GET", "/api/service-tokens", "lumen");
-    req.extensions_mut().insert(axum::extract::ConnectInfo(
-        SocketAddr::from(([203, 0, 113, 9], 44444)),
-    ));
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(SocketAddr::from((
+            [203, 0, 113, 9],
+            44444,
+        ))));
     let res = fx.app.clone().oneshot(req).await.unwrap();
     assert_eq!(
         res.status(),

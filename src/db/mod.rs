@@ -159,6 +159,9 @@ pub type FileSyncMeta = (String, Option<i64>, Option<i64>, i64);
 #[derive(Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
+    /// Serviço de tokens da crate `cara-cracha` (#125), sobre a
+    /// loja SQLite da crate no mesmo arquivo desta base.
+    tokens: crate::tokens::ServicoCompartilhado,
 }
 
 impl Database {
@@ -365,9 +368,27 @@ impl Database {
             [],
         );
 
+        // Tokens de serviço via crate cara-cracha (#125): a loja
+        // da crate abre no MESMO arquivo (o esquema cara_cracha_*
+        // é dela) e os tokens legados migram para ela aqui, uma
+        // única vez por token, sem apagar as tabelas antigas.
+        let erro_loja = |e: cara_cracha::tokens::ErroLoja| {
+            rusqlite::Error::InvalidParameterName(format!("loja de tokens da crate: {e}"))
+        };
+        let mut loja = crate::tokens::abrir_loja(path).map_err(erro_loja)?;
+        crate::tokens::migrar_legado(&conn, &mut loja).map_err(erro_loja)?;
+        let tokens = crate::tokens::montar_servico(loja);
+
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            tokens,
         })
+    }
+
+    /// Um clone da loja de tokens da crate (o handle compartilha
+    /// a mesma base), para montar as rotas da crate na borda web.
+    pub fn tokens_loja(&self) -> cara_cracha::tokens::sqlite::LojaSqlite {
+        self.tokens.lock().unwrap().loja().clone()
     }
 
     pub fn record_file(
@@ -1415,10 +1436,20 @@ impl Database {
         Ok(list)
     }
 
-    // --- Token de serviço somente leitura (ticket #49) ---
+    // --- Tokens de serviço via crate cara-cracha (#125; base #49) ---
+    //
+    // A loja é a da crate, no mesmo arquivo desta base; as funções
+    // abaixo são a tradução entre as assinaturas históricas desta
+    // `Database` (CLI do #49 e autenticação) e o núcleo da crate.
+    // As tabelas legadas `service_tokens`/`service_token_audit`
+    // só são lidas pela migração na abertura (src/tokens.rs).
+
+    fn erro_token(e: cara_cracha::tokens::ErroToken) -> rusqlite::Error {
+        rusqlite::Error::InvalidParameterName(e.to_string())
+    }
 
     /// Cria um token de serviço e devolve o valor em claro uma única vez.
-    /// No banco fica só o hash SHA-256.
+    /// Na loja fica só o hash SHA-256 (regra da crate).
     pub fn create_service_token(
         &self,
         user_id: &str,
@@ -1427,43 +1458,32 @@ impl Database {
         groups: &[String],
         expires_in_days: Option<u64>,
     ) -> Result<crate::service_tokens::CreatedServiceToken, rusqlite::Error> {
-        use crate::service_tokens::{
-            generate_token, generate_token_id, hash_token, CreatedServiceToken, DEFAULT_EXPIRY_DAYS,
-        };
+        use crate::service_tokens::{CreatedServiceToken, DEFAULT_EXPIRY_DAYS};
+        use cara_cracha::tokens::{CriarToken, Restricao, TipoRestricao};
 
-        let io_err = |e: std::io::Error| {
-            rusqlite::Error::InvalidParameterName(format!("entropia indisponível: {e}"))
-        };
-        let raw_token = generate_token().map_err(io_err)?;
-        let id = generate_token_id().map_err(io_err)?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        let days = expires_in_days.unwrap_or(DEFAULT_EXPIRY_DAYS);
-        let expires_at = now.saturating_add((days as i64).saturating_mul(86_400));
-
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT INTO service_tokens
-                 (id, user_id, name, scope, groups, token_hash, created_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                id,
-                user_id,
-                name,
-                scope.as_str(),
-                groups.join(","),
-                hash_token(&raw_token),
-                now,
-                expires_at
-            ],
-        )?;
-
+        let dias = expires_in_days.unwrap_or(DEFAULT_EXPIRY_DAYS);
+        let criado = self
+            .tokens
+            .lock()
+            .unwrap()
+            .criar(CriarToken {
+                dona: user_id.to_string(),
+                nome: name.to_string(),
+                escopos: vec![scope.as_str().to_string()],
+                restricoes: groups
+                    .iter()
+                    .map(|g| Restricao {
+                        tipo: TipoRestricao::Grupo,
+                        valor: g.clone(),
+                    })
+                    .collect(),
+                validade_dias: u32::try_from(dias).unwrap_or(u32::MAX),
+            })
+            .map_err(Self::erro_token)?;
         Ok(CreatedServiceToken {
-            id,
-            token: raw_token,
-            expires_at,
+            id: criado.info.id,
+            token: criado.token,
+            expires_at: criado.info.expira_em,
         })
     }
 
@@ -1472,86 +1492,25 @@ impl Database {
         &self,
         raw_token: &str,
     ) -> Option<crate::service_tokens::VerifiedServiceToken> {
-        use crate::service_tokens::{hash_token, ServiceTokenScope, VerifiedServiceToken};
+        use cara_cracha::tokens::Verificacao;
 
-        let conn = self.conn.lock().unwrap();
-        let row = conn
-            .query_row(
-                "SELECT id, user_id, scope, groups, expires_at, revoked
-                 FROM service_tokens WHERE token_hash = ?1",
-                params![hash_token(raw_token)],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, i64>(4)?,
-                        row.get::<_, i64>(5)?,
-                    ))
-                },
-            )
-            .ok()?;
-
-        let (id, user_id, scope_raw, groups_raw, expires_at, revoked) = row;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        if revoked != 0 || now >= expires_at {
-            return None;
+        match self.tokens.lock().unwrap().verificar(raw_token) {
+            Ok(Verificacao::Valido(verificado)) => Some(crate::tokens::para_verified(&verificado)),
+            _ => None,
         }
-        let scope = ServiceTokenScope::from_db(&scope_raw)?;
-        let groups = groups_raw
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .collect();
-
-        Some(VerifiedServiceToken {
-            id,
-            user_id,
-            scope,
-            groups,
-        })
     }
 
     pub fn list_service_tokens(
         &self,
         user_id: &str,
     ) -> Result<Vec<crate::service_tokens::ServiceTokenInfo>, rusqlite::Error> {
-        use crate::service_tokens::{ServiceTokenInfo, ServiceTokenScope};
-
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, user_id, name, scope, groups, created_at, expires_at, revoked
-             FROM service_tokens WHERE user_id = ?1 ORDER BY created_at ASC",
-        )?;
-        let rows = stmt.query_map(params![user_id], |row| {
-            let scope_raw: String = row.get(3)?;
-            let groups_raw: String = row.get(4)?;
-            Ok(ServiceTokenInfo {
-                id: row.get(0)?,
-                user_id: row.get(1)?,
-                name: row.get(2)?,
-                scope: ServiceTokenScope::from_db(&scope_raw).unwrap_or(ServiceTokenScope::Read),
-                groups: groups_raw
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string)
-                    .collect(),
-                created_at: row.get(5)?,
-                expires_at: row.get(6)?,
-                revoked: row.get::<_, i64>(7)? != 0,
-            })
-        })?;
-        let mut list = Vec::new();
-        for r in rows {
-            list.push(r?);
-        }
-        Ok(list)
+        let lista = self
+            .tokens
+            .lock()
+            .unwrap()
+            .listar(user_id)
+            .map_err(Self::erro_token)?;
+        Ok(lista.iter().map(crate::tokens::para_info).collect())
     }
 
     /// Revoga um token da usuária. Retorna `false` se ele não existir.
@@ -1560,32 +1519,44 @@ impl Database {
         user_id: &str,
         token_id: &str,
     ) -> Result<bool, rusqlite::Error> {
-        let conn = self.conn.lock().unwrap();
-        let changed = conn.execute(
-            "UPDATE service_tokens SET revoked = 1 WHERE user_id = ?1 AND id = ?2",
-            params![user_id, token_id],
-        )?;
-        Ok(changed > 0)
+        use cara_cracha::tokens::ErroToken;
+
+        match self.tokens.lock().unwrap().revogar(user_id, token_id) {
+            Ok(()) => Ok(true),
+            Err(ErroToken::NaoEncontrado) => Ok(false),
+            Err(e) => Err(Self::erro_token(e)),
+        }
     }
 
-    /// Registra um acesso autenticado por token, sem conteúdo e sem o token.
+    /// Registra um acesso autenticado por token: auditoria (rota e
+    /// alvo, nunca conteúdo, nunca o token) e marca do último uso,
+    /// pelo núcleo da crate.
+    pub fn registrar_acesso_service_token(
+        &self,
+        verified: &crate::service_tokens::VerifiedServiceToken,
+        route: &str,
+        target: Option<&str>,
+    ) -> Result<(), rusqlite::Error> {
+        self.tokens
+            .lock()
+            .unwrap()
+            .registrar_acesso(&crate::tokens::de_verified(verified), route, target)
+            .map_err(Self::erro_token)
+    }
+
+    /// Registra um fato avulso na auditoria de um token (criação e
+    /// revogação pela gestão), pelo gancho do núcleo da crate.
     pub fn audit_service_token_access(
         &self,
         token_id: &str,
         route: &str,
         target: Option<&str>,
     ) -> Result<(), rusqlite::Error> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT INTO service_token_audit (token_id, route, target, created_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![token_id, route, target, now],
-        )?;
-        Ok(())
+        self.tokens
+            .lock()
+            .unwrap()
+            .registrar_auditoria(token_id, route, target)
+            .map_err(Self::erro_token)
     }
 
     pub fn list_service_token_audit(
@@ -1594,25 +1565,22 @@ impl Database {
     ) -> Result<Vec<crate::service_tokens::ServiceTokenAuditEntry>, rusqlite::Error> {
         use crate::service_tokens::ServiceTokenAuditEntry;
 
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, token_id, route, target, created_at
-             FROM service_token_audit WHERE token_id = ?1 ORDER BY id ASC",
-        )?;
-        let rows = stmt.query_map(params![token_id], |row| {
-            Ok(ServiceTokenAuditEntry {
-                id: row.get(0)?,
-                token_id: row.get(1)?,
-                route: row.get(2)?,
-                target: row.get(3)?,
-                created_at: row.get(4)?,
+        let registros = self
+            .tokens
+            .lock()
+            .unwrap()
+            .auditoria(token_id)
+            .map_err(Self::erro_token)?;
+        Ok(registros
+            .into_iter()
+            .map(|r| ServiceTokenAuditEntry {
+                id: r.id as i64,
+                token_id: r.token_id,
+                route: r.rota,
+                target: r.alvo,
+                created_at: r.em,
             })
-        })?;
-        let mut list = Vec::new();
-        for r in rows {
-            list.push(r?);
-        }
-        Ok(list)
+            .collect())
     }
 
     // --- Sync seletivo (#59): pastas fixadas por usuária/dispositivo ---

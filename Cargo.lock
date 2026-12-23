@@ -130,6 +130,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "cara-cracha"
+version = "0.1.0-dev.1"
+source = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"
+checksum = "e38aee390ad5e8582d13b91ab38e64fa6144cbd607282c31f4067da010bf03e5"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "cc"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -923,6 +937,7 @@ version = "0.3.0-dev.107+20261206.bb6dd59"
 dependencies = [
  "axum",
  "bytes",
+ "cara-cracha",
  "dav-server",
  "fuser",
  "futures-util",
