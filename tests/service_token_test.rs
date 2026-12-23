@@ -399,6 +399,64 @@ async fn test_listed_info_maps_scope_and_groups_faithfully() {
     );
 }
 
+#[test]
+fn test_migrar_legado_counts_only_newly_migrated() {
+    // ph7 do #125, segundo sobrevivente: a rodada escopada em
+    // src/tokens.rs trocou `migrados += 1` por `*=` em
+    // `migrar_legado` e o contador ficou em 0 pra sempre sem
+    // nenhum teste perceber — ninguém conferia o retorno da
+    // função. Este teste fixa a contagem: migra os válidos,
+    // pula o de escopo desconhecido e, na segunda passada,
+    // não remigra nada.
+    use cara_cracha::tokens::sqlite::LojaSqlite;
+
+    let temp = TempDir::new().unwrap();
+    let db_path = temp.path().join("legado.db");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE service_tokens (
+                 id TEXT PRIMARY KEY,
+                 user_id TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 scope TEXT NOT NULL,
+                 groups TEXT NOT NULL DEFAULT '',
+                 token_hash TEXT NOT NULL UNIQUE,
+                 created_at INTEGER NOT NULL,
+                 expires_at INTEGER NOT NULL,
+                 revoked INTEGER NOT NULL DEFAULT 0
+             );",
+        )
+        .unwrap();
+        for (id, scope) in [("t1", "rw"), ("t2", "read"), ("t3", "admin")] {
+            conn.execute(
+                "INSERT INTO service_tokens
+                     (id, user_id, name, scope, groups, token_hash, created_at, expires_at, revoked)
+                 VALUES (?1, 'blau', ?1, ?2, '', ?3, ?4, ?5, 0)",
+                rusqlite::params![id, scope, format!("hash-{id}"), now - 100, now + 86_400],
+            )
+            .unwrap();
+        }
+    }
+
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let mut loja = LojaSqlite::abrir(&db_path).unwrap();
+    assert_eq!(
+        mocambo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
+        2,
+        "dois tokens válidos migram; o de escopo desconhecido é pulado"
+    );
+    assert_eq!(
+        mocambo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
+        0,
+        "segunda passada é idempotente: nada remigra"
+    );
+}
+
 #[tokio::test]
 async fn test_search_with_service_token_respects_scope() {
     let fx = fixture().await;
