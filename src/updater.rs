@@ -491,7 +491,7 @@ pub fn startup_check_async() {
             return;
         }
         let latest = check.latest_version.clone().unwrap_or_default();
-        if config.auto_update {
+        let resultado = if config.auto_update {
             let update = UpdateRequest {
                 base_url: req.base_url.clone(),
                 channel: req.channel,
@@ -500,18 +500,23 @@ pub fn startup_check_async() {
                 config: config.clone(),
                 target: install_path(&env),
             };
-            match run_update(&update) {
-                Ok(UpdateOutcome::Updated { version, .. }) => {
-                    eprintln!(
-                        "cafofo: atualizado para {version} em segundo plano; vale no próximo arranque."
-                    );
-                }
-                _ => {
-                    eprintln!("cafofo: atualização {latest} disponível; rode `cafofo update`.");
-                }
-            }
+            run_update(&update).ok()
         } else {
-            eprintln!("cafofo: atualização {latest} disponível; rode `cafofo update`.");
-        }
+            None
+        };
+        eprintln!("{}", aviso_atualizacao(resultado.as_ref(), &latest));
     });
+}
+
+/// Texto do aviso de startup quando há atualização no canal: função
+/// pura e testável — a thread destacada só imprime o que ela decide.
+/// `Updated` confirma a aplicação em segundo plano; qualquer outro
+/// desfecho (sem auto_update, já atual, erro) anuncia a disponibilidade.
+pub fn aviso_atualizacao(resultado: Option<&UpdateOutcome>, latest: &str) -> String {
+    match resultado {
+        Some(UpdateOutcome::Updated { version, .. }) => {
+            format!("cafofo: atualizado para {version} em segundo plano; vale no próximo arranque.")
+        }
+        _ => format!("cafofo: atualização {latest} disponível; rode `cafofo update`."),
+    }
 }
