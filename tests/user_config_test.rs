@@ -131,10 +131,7 @@ fn test_cli_config_ponta_a_ponta() {
     let (ok, stdout, _) = run(&["show"]);
     assert!(ok);
     assert!(stdout.contains("channel = \"stable\""), "{stdout}");
-    assert!(
-        stdout.contains("xdg-config/cafofo/config.toml"),
-        "{stdout}"
-    );
+    assert!(stdout.contains("xdg-config/cafofo/config.toml"), "{stdout}");
 
     let (ok, _, _) = run(&["set-channel", "nightly"]);
     assert!(ok);

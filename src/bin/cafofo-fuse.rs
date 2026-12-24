@@ -14,11 +14,11 @@
 //! Requer `fusermount3` do sistema. Desmontar: `fusermount3 -u
 //! ~/Cafofo`. Lock de arquivo (flock) não é suportado nesta fatia.
 
+use cafofo::drive::{DriveConfig, DriveCore, DriveError, HttpRemote, Node};
 use fuser::{
     FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory,
     ReplyEmpty, ReplyEntry, ReplyOpen, ReplyWrite, Request, TimeOrNow,
 };
-use cafofo::drive::{DriveConfig, DriveCore, DriveError, HttpRemote, Node};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;

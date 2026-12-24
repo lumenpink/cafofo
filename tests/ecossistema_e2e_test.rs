@@ -148,10 +148,7 @@ async fn edge_create_share(
         slug.clone(),
         EdgeShare {
             cafofo_token: body["cafofo_token"].as_str().unwrap_or("").to_string(),
-            stream_url: body["cafofo_stream_url"]
-                .as_str()
-                .unwrap_or("")
-                .to_string(),
+            stream_url: body["cafofo_stream_url"].as_str().unwrap_or("").to_string(),
             cafofo_expires_at,
             effective_expires_at: effective,
         },
