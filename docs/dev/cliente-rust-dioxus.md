@@ -91,10 +91,16 @@ sem troca.**
   sistema, a Authelia autentica e consente, e o código
   volta por redirect pra loopback (`127.0.0.1`) no
   desktop — no Android, o mesmo desenho com app link. A
-  credencial de API é o **access token**; a credencial
-  durável é o **refresh token** (escopo `offline_access`),
-  guardada no cofre do sistema operacional, com rotação
-  a cada uso e revogação no endpoint de revogação.
+  credencial de API é o **access token**. **Correção de
+  2026-12-24 (decisão da Lumen): o cliente NÃO pede
+  `offline_access`** — nada de refresh token como
+  credencial durável; o registro do cliente em produção
+  saiu com o escopo e um refresh chegou a ser emitido na
+  prova do #422, e isso é defeito a corrigir no registro
+  (tulipa-infra), não desenho a manter. Access token
+  expirado = fluxo de login de novo; a peça do servidor
+  (#115) valida o token apresentado, qualquer que seja a
+  idade dele, e não muda com esta correção.
   Evidência: a Authelia de produção (configuração
   versionada no tulipa-infra) já é provedora OIDC —
   `identity_providers.oidc` com JWKS e um cliente em
@@ -125,6 +131,51 @@ sem troca.**
   `service_token: None` — identidade de **pessoa**, que
   passa no `ensure_not_service_token`. As duas vias de
   hoje (token de serviço e Remote-User) não afrouxam.
+- **A peça do #115, como construída (2026-12-24):**
+  - Ordem das vias no `extract_identity` (que vira
+    `async`): (1) token de serviço apresentado — verifica
+    ou 401, como hoje; (2) **Bearer que não é token de
+    serviço, com a porta OIDC configurada** — valida no
+    userinfo ou 401, **sem cair** pras vias seguintes
+    (credencial apresentada e recusada é fail-closed,
+    igual à regra do token de serviço); (3) Remote-User
+    de proxy confiável, como hoje; (4) `require_auth`/
+    default, como hoje. Sem a configuração da porta, um
+    Bearer estranho segue ignorado como hoje — a porta
+    nasce **desligada** e quem liga é a configuração.
+  - Configuração: `CAFOFO_OIDC_USERINFO_URL` (URL
+    completa do endpoint userinfo; ausente = porta
+    desligada) e `CAFOFO_OIDC_CACHE_TTL_SECS` (padrão
+    60). Nenhum registro de cliente nem segredo no
+    servidor: quem valida é o userinfo, com o próprio
+    token apresentado.
+  - Validação (`src/oidc.rs`, `OidcValidator`): GET no
+    userinfo com o token, timeout de 5s. 200 com
+    `preferred_username` válido pelo `is_valid_username`
+    de hoje vira identidade de pessoa (`groups` do
+    userinfo, marcador `via_oidc`); qualquer outro
+    desfecho — status ≠ 200, rede, timeout, username
+    inválido — é **401** (`AuthError::InvalidAccessToken`,
+    desafio `Bearer`), nunca 500 e nunca fallback.
+  - Cache em memória por hash SHA-256 do token (o token
+    em claro não fica guardado), só sucessos, TTL da
+    configuração; teto de entradas com varredura dos
+    expirados na inserção. O trade-off do cache é o já
+    registrado: revogação no provedor vale no próximo
+    ciclo.
+  - Auditoria: acessos pela porta OIDC são registrados
+    na tabela `oidc_access_audit` (usuária, rota, alvo,
+    instante) pelos mesmos pontos que hoje auditam token
+    de serviço — o `audit_service_token` vira
+    `audit_access` e despacha pela origem da identidade.
+    Falha de auditoria não derruba a requisição, como
+    hoje.
+  - Prova do aceite: e2e com servidor real e userinfo
+    real — fluxo OIDC completo contra a Authelia de
+    produção com a conta `blau` (a conta de provas das
+    agentes) gerando o access token, e o servidor local
+    operando com ele (listar, subir, baixar); e a suíte
+    com userinfo falso cobrindo os fail-closes.
 - Recusados nesta verificação: **(b) a troca de código
   emitido na sessão web** — reinventa o authorization
   code uma camada acima, sem discovery, sem JWKS e sem
