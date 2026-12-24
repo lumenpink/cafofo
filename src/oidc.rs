@@ -120,3 +120,95 @@ impl OidcValidator {
         Some(identidade)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    fn chave_de(token: &str) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(token.as_bytes());
+        format!("{:x}", hasher.finalize())
+    }
+
+    fn identidade(user_id: &str) -> RequestIdentity {
+        RequestIdentity {
+            user_id: user_id.to_string(),
+            groups: Vec::new(),
+            service_token: None,
+            via_oidc: true,
+        }
+    }
+
+    /// Userinfo falso: só conhece `token-novo` (maria); conta as
+    /// chamadas recebidas.
+    async fn spawn_userinfo() -> (String, Arc<AtomicUsize>) {
+        use axum::http::StatusCode;
+        use axum::response::Json;
+        use axum::routing::get;
+        let chamadas = Arc::new(AtomicUsize::new(0));
+        let contador = chamadas.clone();
+        let app = axum::Router::new().route(
+            "/userinfo",
+            get(move |headers: axum::http::HeaderMap| {
+                let contador = contador.clone();
+                async move {
+                    contador.fetch_add(1, Ordering::SeqCst);
+                    match headers
+                        .get(axum::http::header::AUTHORIZATION)
+                        .and_then(|v| v.to_str().ok())
+                    {
+                        Some("Bearer token-novo") => (
+                            StatusCode::OK,
+                            Json(serde_json::json!({
+                                "preferred_username": "maria",
+                                "groups": null
+                            })),
+                        ),
+                        _ => (StatusCode::UNAUTHORIZED, Json(serde_json::json!({}))),
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        (format!("http://{addr}/userinfo"), chamadas)
+    }
+
+    /// No teto do cache, a inserção varre os expirados e mantém os
+    /// válidos — nem varre antes do teto, nem guarda expirado.
+    #[tokio::test]
+    async fn test_varredura_no_teto_descarta_expirados_e_mantem_validos() {
+        let (url, chamadas) = spawn_userinfo().await;
+        let validador = OidcValidator::new(url, Duration::from_secs(3600));
+        {
+            let mut cache = validador.cache.lock().unwrap();
+            let agora = Instant::now();
+            cache.insert(
+                chave_de("token-bom"),
+                (identidade("blau"), agora + Duration::from_secs(3600)),
+            );
+            for i in 0..(MAX_ENTRADAS - 1) {
+                cache.insert(
+                    format!("expirado-{i}"),
+                    (identidade("fantasma"), agora - Duration::from_secs(1)),
+                );
+            }
+            assert_eq!(cache.len(), MAX_ENTRADAS);
+        }
+
+        let maria = validador.validar("token-novo").await.unwrap();
+        assert_eq!(maria.user_id, "maria");
+        assert_eq!(chamadas.load(Ordering::SeqCst), 1);
+
+        let cache = validador.cache.lock().unwrap();
+        assert_eq!(cache.len(), 2, "só a válida antiga e a nova ficam");
+        assert!(cache.contains_key(&chave_de("token-bom")));
+        assert!(cache.contains_key(&chave_de("token-novo")));
+    }
+}
