@@ -1,24 +1,24 @@
-//! Drive Mocambo montado no Linux via FUSE (ADR-006 decisão 5,
+//! Drive Cafofo montado no Linux via FUSE (ADR-006 decisão 5,
 //! #61): árvore completa, pasta fixada com cache integral, resto sob
-//! demanda. Casca fina sobre `mocambo::drive::DriveCore` — toda a
+//! demanda. Casca fina sobre `cafofo::drive::DriveCore` — toda a
 //! semântica (fila offline, conflito, tombstone) mora no núcleo.
 //!
 //! Uso:
-//!   MOCAMBO_TOKEN=<token de serviço rw> mocambo-fuse \
-//!     --server https://mocambo.exemplo \
-//!     --mountpoint ~/Mocambo \
-//!     --cache-dir ~/.cache/mocambo-drive \
+//!   CAFOFO_TOKEN=<token de serviço rw> cafofo-fuse \
+//!     --server https://cafofo.exemplo \
+//!     --mountpoint ~/Cafofo \
+//!     --cache-dir ~/.cache/cafofo-drive \
 //!     --device-id notebook
 //!
 //! Token só por ambiente, nunca por argumento (visível em `ps`).
 //! Requer `fusermount3` do sistema. Desmontar: `fusermount3 -u
-//! ~/Mocambo`. Lock de arquivo (flock) não é suportado nesta fatia.
+//! ~/Cafofo`. Lock de arquivo (flock) não é suportado nesta fatia.
 
 use fuser::{
     FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory,
     ReplyEmpty, ReplyEntry, ReplyOpen, ReplyWrite, Request, TimeOrNow,
 };
-use mocambo::drive::{DriveConfig, DriveCore, DriveError, HttpRemote, Node};
+use cafofo::drive::{DriveConfig, DriveCore, DriveError, HttpRemote, Node};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -51,7 +51,7 @@ fn errno(err: &DriveError) -> i32 {
     }
 }
 
-struct MocamboFs {
+struct CafofoFs {
     core: DriveCore<HttpRemote>,
     /// Inode estável por caminho enquanto o processo vive.
     inos: HashMap<String, u64>,
@@ -61,7 +61,7 @@ struct MocamboFs {
     gid: u32,
 }
 
-impl MocamboFs {
+impl CafofoFs {
     fn new(core: DriveCore<HttpRemote>) -> Self {
         let mut inos = HashMap::new();
         let mut paths = HashMap::new();
@@ -150,7 +150,7 @@ unsafe fn libc_getgid() -> u32 {
     getgid()
 }
 
-impl Filesystem for MocamboFs {
+impl Filesystem for CafofoFs {
     fn lookup(&mut self, _req: &Request<'_>, parent: u64, name: &OsStr, reply: ReplyEntry) {
         let Some(path) = self.child_path(parent, name) else {
             reply.error(EINVAL);
@@ -465,7 +465,7 @@ impl Filesystem for MocamboFs {
 
 fn usage() -> ! {
     eprintln!(
-        "uso: MOCAMBO_TOKEN=<token rw> mocambo-fuse --server <url> \
+        "uso: CAFOFO_TOKEN=<token rw> cafofo-fuse --server <url> \
          --mountpoint <pasta> [--cache-dir <pasta>] [--device-id <nome>]"
     );
     std::process::exit(2);
@@ -490,17 +490,17 @@ fn main() {
     let (Some(server), Some(mountpoint)) = (server, mountpoint) else {
         usage()
     };
-    let token = std::env::var("MOCAMBO_TOKEN").unwrap_or_default();
+    let token = std::env::var("CAFOFO_TOKEN").unwrap_or_default();
     if token.is_empty() {
         eprintln!(
-            "MOCAMBO_TOKEN vazio: crie um token de serviço rw \
-             (mocambo create-service-token --user <usuária> --scope rw)"
+            "CAFOFO_TOKEN vazio: crie um token de serviço rw \
+             (cafofo create-service-token --user <usuária> --scope rw)"
         );
         std::process::exit(2);
     }
     let cache_dir = cache_dir.unwrap_or_else(|| {
         let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(home).join(".cache/mocambo-drive")
+        PathBuf::from(home).join(".cache/cafofo-drive")
     });
     if let Err(e) = std::fs::create_dir_all(&mountpoint) {
         eprintln!("ponto de montagem {}: {e}", mountpoint.display());
@@ -529,17 +529,17 @@ fn main() {
     };
     core.refresh(true);
     eprintln!(
-        "mocambo-fuse: montando {} ({} pendentes na fila offline)",
+        "cafofo-fuse: montando {} ({} pendentes na fila offline)",
         mountpoint.display(),
         core.pending_count()
     );
     let options = vec![
-        MountOption::FSName("mocambo".to_string()),
-        MountOption::Subtype("mocambo".to_string()),
+        MountOption::FSName("cafofo".to_string()),
+        MountOption::Subtype("cafofo".to_string()),
         MountOption::AutoUnmount,
         MountOption::DefaultPermissions,
     ];
-    if let Err(e) = fuser::mount2(MocamboFs::new(core), &mountpoint, &options) {
+    if let Err(e) = fuser::mount2(CafofoFs::new(core), &mountpoint, &options) {
         eprintln!("montagem falhou: {e} (fusermount3 instalado? /dev/fuse acessível?)");
         std::process::exit(1);
     }

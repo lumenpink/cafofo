@@ -1,10 +1,10 @@
 # DocumentsProvider Android: consulta do snapshot, refresh assíncrono
 
 Documento permanente do contrato do provedor de documentos do app
-(`mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt`),
-o que faz o Mocambo aparecer no app de arquivos do Android e no
+(`mobile/android/app/src/main/kotlin/in/twolp/cafofo/CafofoDocumentsProvider.kt`),
+o que faz o Cafofo aparecer no app de arquivos do Android e no
 seletor padrão (SAF). Nasceu do bug #98: o provedor **estava** no
-build e registrado, mas tocar no Mocambo dentro do Files abria a
+build e registrado, mas tocar no Cafofo dentro do Files abria a
 interface do app em vez de navegar pelas pastas ali dentro.
 
 ## O defeito (provado na investigação do #98)
@@ -52,7 +52,7 @@ refresh no caminho da consulta, não a declaração do provedor.
    raiz**: `Sem conexão com o servidor (<detalhe>)`, com o detalhe
    da causa (HTTP do servidor ou a exceção de rede). Refresh bom
    limpa o erro. Sem configuração, a raiz mantém o resumo próprio
-   ("Configure o servidor no app Mocambo"). Árvore vazia sem
+   ("Configure o servidor no app Cafofo"). Árvore vazia sem
    explicação é reprovação.
 4. **Escrita mantém a semântica e a falha explícita.**
    `createDocument`, `deleteDocument` e `renameDocument` seguem as
@@ -67,9 +67,9 @@ refresh no caminho da consulta, não a declaração do provedor.
 O provedor é exercitado de verdade pelo harness Robolectric
 versionado em `tools/provider-harness/` (um comando:
 `tools/provider-harness/run.sh`), que compila o
-`MocamboDocumentsProvider.kt` **real** do app — nada de cópia —
+`CafofoDocumentsProvider.kt` **real** do app — nada de cópia —
 e o chama do jeito que o app de arquivos chama, contra um
-servidor Mocambo local real:
+servidor Cafofo local real:
 
 - **Servidor no ar, espaço semeado:** `queryRoots` →
   `queryDocument` da raiz → `queryChildDocuments` até o arquivo

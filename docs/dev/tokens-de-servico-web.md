@@ -1,10 +1,10 @@
 # Tokens de serviço — crate `cara-cracha` (#125; base #49/#110)
 
-Contrato permanente dos tokens de serviço do Mocambo
-(`moca_svc_...`, nascidos no #49, com administração web do #110).
+Contrato permanente dos tokens de serviço do Cafofo
+(`cafo_svc_...`, nascidos no #49, com administração web do #110).
 Desde o #125 a implementação é a crate compartilhada
 **`cara-cracha`** (módulo `tokens`), da Forma Tulipa de Autenticar:
-o Mocambo é o adotante de referência da crate. Este documento é o
+o Cafofo é o adotante de referência da crate. Este documento é o
 contrato do serviço; o contrato comum dos adotantes é o
 `docs/contrato.md` do repositório `lumen/cara-cracha` (§3).
 
@@ -14,9 +14,9 @@ contrato do serviço; o contrato comum dos adotantes é o
   Gambi (pin exato, como os demais consumidores da casa). Entram
   o núcleo puro (`ServicoTokens`), o adaptador SQLite
   (`LojaSqlite`) e o adaptador axum (rotas do contrato + página).
-- O Mocambo declara o próprio **catálogo** e a **configuração**
-  (`src/tokens.rs`): serviço `mocambo`, prefixo `moca_svc_`.
-- As rotas da crate são mergeadas na raiz do roteador do Mocambo:
+- O Cafofo declara o próprio **catálogo** e a **configuração**
+  (`src/tokens.rs`): serviço `cafofo`, prefixo `cafo_svc_`.
+- As rotas da crate são mergeadas na raiz do roteador do Cafofo:
   `GET /tokens` (página da crate), `GET|POST /api/service-tokens`,
   `DELETE /api/service-tokens/{id}` e
   `GET /api/service-tokens/catalog`. A página `/tokens` é a
@@ -32,7 +32,7 @@ contrato do serviço; o contrato comum dos adotantes é o
   binário, sobre a MESMA loja da crate, via `Database` — os
   `--groups` da CLI viram restrições do tipo `grupo` na criação.
 
-## Catálogo de escopos do Mocambo
+## Catálogo de escopos do Cafofo
 
 Publicado em `GET /api/service-tokens/catalog` e conferido contra
 os escopos reais da validação (`src/auth.rs`/`src/db`):
@@ -51,8 +51,8 @@ acima do teto; a CLI idem, via núcleo).
 
 ## Armazenamento e migração
 
-- A loja da crate vive no **mesmo arquivo** do banco do Mocambo
-  (o caminho é a configuração do app, `MOCAMBO_DB_PATH`), nas
+- A loja da crate vive no **mesmo arquivo** do banco do Cafofo
+  (o caminho é a configuração do app, `CAFOFO_DB_PATH`), nas
   tabelas próprias da crate (`cara_cracha_tokens`,
   `cara_cracha_token_escopos`, `cara_cracha_token_restricoes`,
   `cara_cracha_token_auditoria`), aplicadas pela `LojaSqlite` na
@@ -83,7 +83,7 @@ acima do teto; a CLI idem, via núcleo).
   `403` (token não gerencia token); inválido/expirado/revogado →
   `401` sem fallback (regras comuns 5 e 8), decidido pelo núcleo.
 - Gestão em nome de identidade de serviço (regra comum 9): o
-  Mocambo **não declara identidades de serviço gerenciáveis**
+  Cafofo **não declara identidades de serviço gerenciáveis**
   nesta adoção (`ConfigGestao` com lista vazia) — cada usuária
   administra só os próprios tokens, como no #110.
 
@@ -109,7 +109,7 @@ da crate (que sucede as formas locais do #110: `name`/`scope`/
 ## Prova de aceite
 
 `scripts/e2e-tokens-web-local.sh`, contra o servidor real com
-`MOCAMBO_REQUIRE_AUTH=1` e a sessão simulada como em produção
+`CAFOFO_REQUIRE_AUTH=1` e a sessão simulada como em produção
 (`Remote-User` a partir do loopback confiável):
 
 1. semeia um token **legado** direto na tabela `service_tokens`

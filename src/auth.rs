@@ -52,7 +52,7 @@ impl AuthError {
                 StatusCode::UNAUTHORIZED,
                 [(
                     axum::http::header::WWW_AUTHENTICATE,
-                    "Basic realm=\"Mocambo\"",
+                    "Basic realm=\"Cafofo\"",
                 )],
                 "Autenticação necessária",
             )
@@ -61,7 +61,7 @@ impl AuthError {
                 StatusCode::UNAUTHORIZED,
                 [(
                     axum::http::header::WWW_AUTHENTICATE,
-                    "Basic realm=\"Mocambo\"",
+                    "Basic realm=\"Cafofo\"",
                 )],
                 "Token de serviço inválido ou expirado",
             )
@@ -262,7 +262,7 @@ fn parse_groups(raw: &str) -> Vec<String> {
 
 /// Extrai e valida identidade da usuária aplicando a guarda `trusted_proxy_cidrs`.
 ///
-/// Token de serviço (`Authorization: Bearer moca_svc_...`, #49) tem precedência:
+/// Token de serviço (`Authorization: Bearer cafo_svc_...`, #49) tem precedência:
 /// se o formato é apresentado, ele precisa verificar — token inválido, expirado
 /// ou revogado é `401`, sem cair para o fallback Remote-User/`default`.
 pub fn extract_identity(

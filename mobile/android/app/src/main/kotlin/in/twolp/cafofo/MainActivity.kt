@@ -1,4 +1,4 @@
-package `in`.twolp.mocambo
+package `in`.twolp.cafofo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -12,8 +12,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val CHANNEL = "in.twolp.mocambo/permissions"
-    private val DOCUMENTS_CHANNEL = "in.twolp.mocambo/documents"
+    private val CHANNEL = "in.twolp.cafofo/permissions"
+    private val DOCUMENTS_CHANNEL = "in.twolp.cafofo/documents"
     private val PERMISSIONS_REQUEST_CODE = 4242
     private var pendingResult: MethodChannel.Result? = null
 
@@ -56,7 +56,7 @@ class MainActivity : FlutterActivity() {
                     "notifyChanged" -> {
                         contentResolver.notifyChange(
                             DocumentsContract.buildRootsUri(
-                                MocamboDocumentsProvider.AUTHORITY
+                                CafofoDocumentsProvider.AUTHORITY
                             ),
                             null
                         )

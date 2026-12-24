@@ -130,6 +130,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "cafofo"
+version = "0.3.0-dev.107+20261206.bb6dd59"
+dependencies = [
+ "axum",
+ "bytes",
+ "cara-cracha",
+ "dav-server",
+ "fuser",
+ "futures-util",
+ "hex",
+ "http",
+ "mime_guess",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "cara-cracha"
 version = "0.1.0-dev.1"
 source = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"
@@ -929,35 +958,6 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mocambo"
-version = "0.3.0-dev.107+20261206.bb6dd59"
-dependencies = [
- "axum",
- "bytes",
- "cara-cracha",
- "dav-server",
- "fuser",
- "futures-util",
- "hex",
- "http",
- "mime_guess",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

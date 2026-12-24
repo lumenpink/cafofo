@@ -1,4 +1,4 @@
-# Workflow unico de CI do mocambo — tudo roda no GitHub (checks E
+# Workflow unico de CI do cafofo — tudo roda no GitHub (checks E
 # builds); em casa e so delivery (Kombinat, sob despacho do Gossnab).
 # Contrato: docs/dev/ci-github-e-delivery.md (ticket #99).
 # O workflow da forja (.forgejo/workflows) foi removido: nenhum job
@@ -6,7 +6,7 @@
 # casa — os builds sobem como artefatos do Actions, nomeados pela
 # VERSION canonica do commit (gost#87). O APK sobe com assinatura
 # descartavel de debug; a de release e aplicada pelo Kombinat na
-# delivery (mocambo#103, kombinat#75).
+# delivery (cafofo#103, kombinat#75).
 name: CI
 
 on:
@@ -109,20 +109,20 @@ jobs:
           fi
           echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
 
-      - name: "Compile Mocambo Multiarch CLI Binaries"
+      - name: "Compile Cafofo Multiarch CLI Binaries"
         run: |
           export RUSTFLAGS="-C target-feature=+crt-static"
           echo "★ [1/3] Compilando x86_64-unknown-linux-musl (Linux AMD64)..."
-          cargo zigbuild --release --target x86_64-unknown-linux-musl -p mocambo || \
-            cargo build --release --target x86_64-unknown-linux-musl -p mocambo
+          cargo zigbuild --release --target x86_64-unknown-linux-musl -p cafofo || \
+            cargo build --release --target x86_64-unknown-linux-musl -p cafofo
 
           echo "★ [2/3] Compilando aarch64-unknown-linux-musl (Linux ARM64)..."
-          cargo zigbuild --release --target aarch64-unknown-linux-musl -p mocambo || \
-            cargo build --release --target aarch64-unknown-linux-musl -p mocambo
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p cafofo || \
+            cargo build --release --target aarch64-unknown-linux-musl -p cafofo
 
           echo "★ [3/3] Compilando x86_64-pc-windows-gnu (Windows AMD64)..."
-          cargo zigbuild --release --target x86_64-pc-windows-gnu -p mocambo || \
-            cargo build --release --target x86_64-pc-windows-gnu -p mocambo
+          cargo zigbuild --release --target x86_64-pc-windows-gnu -p cafofo || \
+            cargo build --release --target x86_64-pc-windows-gnu -p cafofo
 
       - name: "Package Artifacts & Generate Checksums"
         run: |
@@ -130,50 +130,50 @@ jobs:
           mkdir -p dist/packages
 
           if [ -d target/x86_64-unknown-linux-musl/release ]; then
-            tar -czf "dist/packages/mocambo-${VERSION}-linux-amd64.tar.gz" \
-              -C target/x86_64-unknown-linux-musl/release mocambo \
+            tar -czf "dist/packages/cafofo-${VERSION}-linux-amd64.tar.gz" \
+              -C target/x86_64-unknown-linux-musl/release cafofo \
               -C "$PWD" README.md LICENSE 2>/dev/null || \
-            tar -czf "dist/packages/mocambo-${VERSION}-linux-amd64.tar.gz" \
-              -C target/x86_64-unknown-linux-musl/release mocambo
+            tar -czf "dist/packages/cafofo-${VERSION}-linux-amd64.tar.gz" \
+              -C target/x86_64-unknown-linux-musl/release cafofo
           fi
 
           if [ -d target/aarch64-unknown-linux-musl/release ]; then
-            tar -czf "dist/packages/mocambo-${VERSION}-linux-arm64.tar.gz" \
-              -C target/aarch64-unknown-linux-musl/release mocambo \
+            tar -czf "dist/packages/cafofo-${VERSION}-linux-arm64.tar.gz" \
+              -C target/aarch64-unknown-linux-musl/release cafofo \
               -C "$PWD" README.md LICENSE 2>/dev/null || \
-            tar -czf "dist/packages/mocambo-${VERSION}-linux-arm64.tar.gz" \
-              -C target/aarch64-unknown-linux-musl/release mocambo
+            tar -czf "dist/packages/cafofo-${VERSION}-linux-arm64.tar.gz" \
+              -C target/aarch64-unknown-linux-musl/release cafofo
           fi
 
           if [ -d target/x86_64-pc-windows-gnu/release ]; then
             cd target/x86_64-pc-windows-gnu/release
-            zip -j "$GITHUB_WORKSPACE/dist/packages/mocambo-${VERSION}-windows-amd64.zip" \
-              mocambo.exe "$GITHUB_WORKSPACE/README.md" "$GITHUB_WORKSPACE/LICENSE" 2>/dev/null || \
-            zip -j "$GITHUB_WORKSPACE/dist/packages/mocambo-${VERSION}-windows-amd64.zip" mocambo.exe
+            zip -j "$GITHUB_WORKSPACE/dist/packages/cafofo-${VERSION}-windows-amd64.zip" \
+              cafofo.exe "$GITHUB_WORKSPACE/README.md" "$GITHUB_WORKSPACE/LICENSE" 2>/dev/null || \
+            zip -j "$GITHUB_WORKSPACE/dist/packages/cafofo-${VERSION}-windows-amd64.zip" cafofo.exe
             cd "$GITHUB_WORKSPACE"
           fi
 
           # Binarios puros + manifesto de canal da Banca v1 gerado pelo
           # proprio binario (o updater le o binario puro do canal; o
           # manifesto viaja no pacote como insumo da entrega).
-          if [ -f target/x86_64-unknown-linux-musl/release/mocambo ]; then
-            cp target/x86_64-unknown-linux-musl/release/mocambo \
-              "dist/packages/mocambo-${VERSION}-linux-amd64"
+          if [ -f target/x86_64-unknown-linux-musl/release/cafofo ]; then
+            cp target/x86_64-unknown-linux-musl/release/cafofo \
+              "dist/packages/cafofo-${VERSION}-linux-amd64"
           fi
-          if [ -f target/aarch64-unknown-linux-musl/release/mocambo ]; then
-            cp target/aarch64-unknown-linux-musl/release/mocambo \
-              "dist/packages/mocambo-${VERSION}-linux-arm64"
+          if [ -f target/aarch64-unknown-linux-musl/release/cafofo ]; then
+            cp target/aarch64-unknown-linux-musl/release/cafofo \
+              "dist/packages/cafofo-${VERSION}-linux-arm64"
           fi
-          if [ -f target/x86_64-pc-windows-gnu/release/mocambo.exe ]; then
-            cp target/x86_64-pc-windows-gnu/release/mocambo.exe \
-              "dist/packages/mocambo-${VERSION}-windows-amd64"
+          if [ -f target/x86_64-pc-windows-gnu/release/cafofo.exe ]; then
+            cp target/x86_64-pc-windows-gnu/release/cafofo.exe \
+              "dist/packages/cafofo-${VERSION}-windows-amd64"
           fi
-          if [ -x "dist/packages/mocambo-${VERSION}-linux-amd64" ]; then
-            "dist/packages/mocambo-${VERSION}-linux-amd64" generate-manifest \
+          if [ -x "dist/packages/cafofo-${VERSION}-linux-amd64" ]; then
+            "dist/packages/cafofo-${VERSION}-linux-amd64" generate-manifest \
               --channel "${{ steps.meta.outputs.channel }}" \
               --version "$VERSION" \
               --dir dist/packages \
-              --base-url https://banca.2lp.in/downloads/mocambo
+              --base-url https://banca.2lp.in/downloads/cafofo
           fi
 
           cd dist/packages
@@ -183,14 +183,14 @@ jobs:
       - name: "Upload Multiarch Artifact"
         uses: actions/upload-artifact@v4
         with:
-          name: mocambo-multiarch-${{ steps.meta.outputs.version }}
+          name: cafofo-multiarch-${{ steps.meta.outputs.version }}
           path: dist/packages/
           if-no-files-found: error
 
       - name: "Upload Site Artifact"
         uses: actions/upload-artifact@v4
         with:
-          name: mocambo-site-${{ steps.meta.outputs.version }}
+          name: cafofo-site-${{ steps.meta.outputs.version }}
           path: site/
           if-no-files-found: error
 
@@ -222,7 +222,7 @@ jobs:
       # Sem assinatura de release: sem a chave da fábrica (que
       # nunca sai de casa), o Gradle assina com a config debug
       # descartável do AGP. Quem assina de release é o Kombinat, na
-      # delivery pra Pratilera (mocambo#103, kombinat#75).
+      # delivery pra Pratilera (cafofo#103, kombinat#75).
       - name: "Compile Android APK (assinatura de release na delivery)"
         run: |
           chmod +x scripts/package-apk.sh
@@ -230,7 +230,7 @@ jobs:
 
       - name: "Validate APK Size (Minimum 10MB)"
         run: |
-          APK_FILE="site/mocambo.apk"
+          APK_FILE="site/cafofo.apk"
           if [ ! -f "$APK_FILE" ]; then
             echo "❌ ERRO CRÍTICO: APK não foi gerado em $APK_FILE"
             exit 1
@@ -249,13 +249,13 @@ jobs:
       - name: "Verify APK Canonical Version (gost#87)"
         run: |
           chmod +x scripts/verify-apk-version.sh
-          ./scripts/verify-apk-version.sh site/mocambo.apk
+          ./scripts/verify-apk-version.sh site/cafofo.apk
 
       - name: "Upload APK Artifact"
         uses: actions/upload-artifact@v4
         with:
-          name: mocambo-apk-${{ steps.meta.outputs.version }}
-          path: site/mocambo.apk
+          name: cafofo-apk-${{ steps.meta.outputs.version }}
+          path: site/cafofo.apk
           if-no-files-found: error
 
   build-container:
@@ -274,4 +274,4 @@ jobs:
       # docs/dev/ci-github-e-delivery.md. Nenhum push improvisado.
       - name: "Build local Docker Image"
         run: |
-          docker build -t mocambo:ci -f ./Dockerfile .
+          docker build -t cafofo:ci -f ./Dockerfile .

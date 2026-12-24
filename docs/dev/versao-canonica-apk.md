@@ -1,8 +1,8 @@
 # Versão canônica do APK e dos pacotes (gost#87)
 
 Documento permanente do contrato de versão dos artefatos distribuídos do
-Mocambo. Nasceu da conformidade à regra de versão canônica (gost#87,
-ticket #93). Vale para o APK Android (`in.twolp.mocambo`), para os
+Cafofo. Nasceu da conformidade à regra de versão canônica (gost#87,
+ticket #93). Vale para o APK Android (`in.twolp.cafofo`), para os
 binários da CLI publicados na Banca e para os pacotes genéricos da forja.
 
 ## A regra

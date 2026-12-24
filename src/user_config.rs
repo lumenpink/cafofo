@@ -1,10 +1,10 @@
 //! Configuração da usuária em conformidade OpenDesktop/XDG (#12).
 //!
-//! - Config: `$XDG_CONFIG_HOME/mocambo/config.toml`
-//!   (fallback `~/.config/mocambo/config.toml`)
+//! - Config: `$XDG_CONFIG_HOME/cafofo/config.toml`
+//!   (fallback `~/.config/cafofo/config.toml`)
 //! - Estado da checagem de atualização:
-//!   `$XDG_STATE_HOME/mocambo/update_check.json`
-//!   (fallback `~/.local/state/mocambo/update_check.json`)
+//!   `$XDG_STATE_HOME/cafofo/update_check.json`
+//!   (fallback `~/.local/state/cafofo/update_check.json`)
 //!
 //! O updater em si (`update`/`check-update`) depende do manifesto da
 //! Banca e está no plano nomeado da spec
@@ -113,7 +113,7 @@ impl UserConfig {
     }
 }
 
-/// Precedência do canal: flag > env `MOCAMBO_CHANNEL` > config > stable.
+/// Precedência do canal: flag > env `CAFOFO_CHANNEL` > config > stable.
 pub fn effective_channel(
     flag: Option<Channel>,
     env_value: Option<&str>,
@@ -144,13 +144,13 @@ fn xdg_base(env: &HashMap<String, String>, var: &str, fallback_rel: &str) -> Pat
 
 pub fn config_path(env: &HashMap<String, String>) -> PathBuf {
     xdg_base(env, "XDG_CONFIG_HOME", ".config")
-        .join("mocambo")
+        .join("cafofo")
         .join("config.toml")
 }
 
 pub fn state_path(env: &HashMap<String, String>) -> PathBuf {
     xdg_base(env, "XDG_STATE_HOME", ".local/state")
-        .join("mocambo")
+        .join("cafofo")
         .join("update_check.json")
 }
 

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Sync seletivo (ADR-006, mocambo#59): espelho Dart do contrato de
+/// Sync seletivo (ADR-006, cafofo#59): espelho Dart do contrato de
 /// `src/sync.rs`. Pasta fixada tem cópia integral local; o resto baixa
 /// sob demanda. A fila offline persiste em JSON e sobrevive a dias sem
 /// conexão. A fiação na UI (escolher pastas, baixar integrais) é fatia

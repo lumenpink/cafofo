@@ -3,14 +3,14 @@ target = "banca"
 
 [mobile]
 target = "pratilera"
-app_id = "in.twolp.mocambo"
+app_id = "in.twolp.cafofo"
 
 [sites]
 target = "cloudflare-pages"
-domain = "mocambo.2lp.in"
+domain = "cafofo.2lp.in"
 dir = "site"
 
 [services]
-stack = "mocambo"
+stack = "cafofo"
 node = "obizero"
 healthz = "http://127.0.0.1:8080/healthz"

@@ -9,7 +9,7 @@ pub struct Config {
     pub fuxico_base_url: String,
     pub fuxico_api_token: String,
     pub fuxico_validation_token: String,
-    pub mocambo_internal_url: String,
+    pub cafofo_internal_url: String,
     pub internal_api_token: String,
     pub trusted_proxy_cidrs: Vec<String>,
     pub require_auth: bool,
@@ -30,7 +30,7 @@ fn default_trusted_proxy_cidrs() -> Vec<String> {
 impl Config {
     pub fn new_for_test(temp_dir: &Path) -> Self {
         let storage_dir = temp_dir.join("storage");
-        let db_path = temp_dir.join("mocambo.db");
+        let db_path = temp_dir.join("cafofo.db");
         let cfg = Self {
             storage_dir,
             db_path,
@@ -38,7 +38,7 @@ impl Config {
             fuxico_base_url: "https://2lp.in".to_string(),
             fuxico_api_token: String::new(),
             fuxico_validation_token: String::new(),
-            mocambo_internal_url: "http://127.0.0.1:8080".to_string(),
+            cafofo_internal_url: "http://127.0.0.1:8080".to_string(),
             internal_api_token: "test-internal-token".to_string(),
             trusted_proxy_cidrs: default_trusted_proxy_cidrs(),
             require_auth: false,
@@ -53,23 +53,23 @@ impl Config {
     }
 
     pub fn from_env() -> Self {
-        let storage_dir = std::env::var("MOCAMBO_DATA_DIR")
+        let storage_dir = std::env::var("CAFOFO_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("./data/storage"));
-        let db_path = std::env::var("MOCAMBO_DB_PATH")
+        let db_path = std::env::var("CAFOFO_DB_PATH")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("./data/mocambo.db"));
+            .unwrap_or_else(|_| PathBuf::from("./data/cafofo.db"));
         let bind_addr =
-            std::env::var("MOCAMBO_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
-        let fuxico_base_url = std::env::var("MOCAMBO_FUXICO_BASE_URL")
+            std::env::var("CAFOFO_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
+        let fuxico_base_url = std::env::var("CAFOFO_FUXICO_BASE_URL")
             .unwrap_or_else(|_| "https://2lp.in".to_string());
-        let fuxico_api_token = std::env::var("MOCAMBO_FUXICO_API_TOKEN").unwrap_or_default();
+        let fuxico_api_token = std::env::var("CAFOFO_FUXICO_API_TOKEN").unwrap_or_default();
         let fuxico_validation_token =
-            std::env::var("MOCAMBO_FUXICO_VALIDATION_TOKEN").unwrap_or_default();
-        let mocambo_internal_url = std::env::var("MOCAMBO_INTERNAL_URL")
+            std::env::var("CAFOFO_FUXICO_VALIDATION_TOKEN").unwrap_or_default();
+        let cafofo_internal_url = std::env::var("CAFOFO_INTERNAL_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
-        let internal_api_token = std::env::var("MOCAMBO_INTERNAL_API_TOKEN").unwrap_or_default();
-        let trusted_proxy_cidrs = std::env::var("MOCAMBO_TRUSTED_PROXY_CIDRS")
+        let internal_api_token = std::env::var("CAFOFO_INTERNAL_API_TOKEN").unwrap_or_default();
+        let trusted_proxy_cidrs = std::env::var("CAFOFO_TRUSTED_PROXY_CIDRS")
             .ok()
             .map(|raw| {
                 raw.split(',')
@@ -80,16 +80,16 @@ impl Config {
             })
             .filter(|v| !v.is_empty())
             .unwrap_or_else(default_trusted_proxy_cidrs);
-        let require_auth = std::env::var("MOCAMBO_REQUIRE_AUTH").ok().is_some_and(|v| {
+        let require_auth = std::env::var("CAFOFO_REQUIRE_AUTH").ok().is_some_and(|v| {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
-        let pipelines = std::env::var("MOCAMBO_PIPELINES_CONFIG")
+        let pipelines = std::env::var("CAFOFO_PIPELINES_CONFIG")
             .ok()
             .map(PathBuf::from)
             .filter(|p| p.is_file())
             .and_then(|p| PipelinesConfig::from_file(&p).ok())
             .unwrap_or_default();
-        let pipeline_retry_base_ms = std::env::var("MOCAMBO_PIPELINE_RETRY_BASE_MS")
+        let pipeline_retry_base_ms = std::env::var("CAFOFO_PIPELINE_RETRY_BASE_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .filter(|&v| v > 0)
@@ -106,7 +106,7 @@ impl Config {
             fuxico_base_url,
             fuxico_api_token,
             fuxico_validation_token,
-            mocambo_internal_url,
+            cafofo_internal_url,
             internal_api_token,
             trusted_proxy_cidrs,
             require_auth,
@@ -120,9 +120,9 @@ impl Config {
     }
 
     /// Token de validação enviado ao Fuxico no cabeçalho
-    /// `X-Mocambo-Validation-Token`. O dedicado
-    /// (`MOCAMBO_FUXICO_VALIDATION_TOKEN`) prevalece; sem ele, o
-    /// fallback de migração é o `MOCAMBO_FUXICO_API_TOKEN` legado.
+    /// `X-Cafofo-Validation-Token`. O dedicado
+    /// (`CAFOFO_FUXICO_VALIDATION_TOKEN`) prevalece; sem ele, o
+    /// fallback de migração é o `CAFOFO_FUXICO_API_TOKEN` legado.
     /// Vazio = nenhum cabeçalho (o Fuxico recusa, fail-closed).
     pub fn fuxico_validation_token_resolved(&self) -> &str {
         if self.fuxico_validation_token.is_empty() {

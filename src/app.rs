@@ -87,23 +87,23 @@ pub async fn create_app(
             // passa pelo mesmo motor de adjudicação do sync. Sem o
             // cabeçalho, WebDAV genérico segue como sempre.
             if req.method().as_str() == "PUT"
-                && req.headers().contains_key("x-mocambo-base-sha256")
+                && req.headers().contains_key("x-cafofo-base-sha256")
                 && !rel_dav.starts_with(crate::webdav::SHARED_MOUNT_NAME)
                 && !rel_dav.is_empty()
             {
                 let declared = req
                     .headers()
-                    .get("x-mocambo-declared-mtime")
+                    .get("x-cafofo-declared-mtime")
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.parse::<i64>().ok());
                 let base = req
                     .headers()
-                    .get("x-mocambo-base-sha256")
+                    .get("x-cafofo-base-sha256")
                     .and_then(|v| v.to_str().ok())
                     .map(|s| s.to_string());
                 let device = req
                     .headers()
-                    .get("x-mocambo-device-id")
+                    .get("x-cafofo-device-id")
                     .and_then(|v| v.to_str().ok())
                     .map(|s| s.to_string());
                 let rel = percent_decode(rel_dav);
@@ -159,7 +159,7 @@ pub async fn create_app(
                     {
                         let declared = req
                             .headers()
-                            .get("x-mocambo-declared-mtime")
+                            .get("x-cafofo-declared-mtime")
                             .and_then(|v| v.to_str().ok())
                             .and_then(|v| v.parse::<i64>().ok());
                         if crate::tombstones::recreation_allowed(&tombstone, declared) {
@@ -209,12 +209,12 @@ pub async fn create_app(
 
             let source = req
                 .headers()
-                .get("x-mocambo-source")
+                .get("x-cafofo-source")
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.to_string());
             let original_path = req
                 .headers()
-                .get("x-mocambo-original-path")
+                .get("x-cafofo-original-path")
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.to_string());
 

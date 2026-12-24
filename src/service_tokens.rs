@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 
-pub const SERVICE_TOKEN_PREFIX: &str = "moca_svc_";
+pub const SERVICE_TOKEN_PREFIX: &str = "cafo_svc_";
 pub const DEFAULT_EXPIRY_DAYS: u64 = 365;
 
 /// Escopo de um token de serviço. `read` só lê; `rw` lê e escreve dentro

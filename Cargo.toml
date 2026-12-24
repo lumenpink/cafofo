@@ -1,15 +1,15 @@
 [package]
-name = "mocambo"
+name = "cafofo"
 version = "0.3.0-dev.107+20261206.bb6dd59"
 edition = "2021"
 authors = ["Lumen Pink <hi@lumen.pink>"]
 description = "Sovereign personal cloud storage, WebDAV engine, and smart offload"
 license = "GPL-3.0-or-later"
-repository = "https://git.2lp.in/lumen/mocambo"
+repository = "https://git.2lp.in/lumen/cafofo"
 
 [[bin]]
-name = "mocambo-fuse"
-path = "src/bin/mocambo-fuse.rs"
+name = "cafofo-fuse"
+path = "src/bin/cafofo-fuse.rs"
 required-features = ["fuse"]
 
 [features]

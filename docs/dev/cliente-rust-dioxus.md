@@ -1,6 +1,6 @@
-# Cliente Rust + Dioxus do Mocambo — desenho (#112)
+# Cliente Rust + Dioxus do Cafofo — desenho (#112)
 
-Desenho permanente da família de clientes do Mocambo na pilha
+Desenho permanente da família de clientes do Cafofo na pilha
 nova: núcleo de sync em Rust, interface em Dioxus, shim nativo
 onde a plataforma exige. Consolida o grill do #112 com a Lumen
 (2026-12-21, cinco decisões fechadas, ampliações e correções
@@ -21,7 +21,7 @@ da Lumen.
   e, desde o #110, administração de tokens de serviço
   (`docs/dev/tokens-de-servico-web.md`). Não sincroniza nada.
 - **Linux**: o FUSE do #61 (`src/drive.rs`, binário
-  `mocambo-fuse`) — código mergeado, **nunca montado de
+  `cafofo-fuse`) — código mergeado, **nunca montado de
   verdade**; a prova de montagem segue devida. Sem interface
   nem fila visível.
 - **Windows**: nem cliente nem FUSE — a unidade mapeada do
@@ -83,7 +83,7 @@ sem troca.**
 
 - Cliente interativo entra pelo **login web completo
   (OIDC via Authelia) já na v1**, com a peça nova no
-  servidor que isso exige: hoje o Mocambo só confia nos
+  servidor que isso exige: hoje o Cafofo só confia nos
   cabeçalhos do proxy (Remote-User) e em tokens de serviço.
 - **Mecanismo verificado e escolhido (#114, 2026-12-22):
   fluxo OIDC authorization code + PKCE S256 contra a
@@ -99,7 +99,7 @@ sem troca.**
   versionada no tulipa-infra) já é provedora OIDC —
   `identity_providers.oidc` com JWKS e um cliente em
   produção (`homeassistant`, authorization code). Falta
-  só registrar o cliente `mocambo` nela: a mudança é do
+  só registrar o cliente `cafofo` nela: a mudança é do
   tulipa-infra e está proposta no laudo do #114.
 - Fatos medidos no protótipo do #114 (Authelia 4.39.28,
   instância local com a mesma forma de configuração,
@@ -114,11 +114,11 @@ sem troca.**
   não serve de credencial de API; o **access token é
   opaco** (não é JWT), então quem valida é o endpoint
   **userinfo**, que devolve `preferred_username` (o
-  `user_id` do Mocambo, conferido pelo `is_valid_username`
+  `user_id` do Cafofo, conferido pelo `is_valid_username`
   de hoje) e `groups`. Refresh renova sem novo login, e
   o refresh revogado não renova mais.
 - Encaixe no servidor (insumo do #115): terceira via no
-  `extract_identity` — um Bearer que não é `moca_svc_`
+  `extract_identity` — um Bearer que não é `cafo_svc_`
   vai ao userinfo da Authelia (cache curto amarrado ao
   token, com o trade-off registrado: revogação vale no
   próximo ciclo do cache) e vira `RequestIdentity` com
@@ -134,7 +134,7 @@ sem troca.**
   misturando as duas metades do padrão da casa) ou um
   segundo sistema de credenciais sob medida pra desenhar,
   auditar e revogar; e o cliente continuaria precisando
-  dirigir o navegador até a web do Mocambo atrás do
+  dirigir o navegador até a web do Cafofo atrás do
   proxy. **O id_token como credencial de API** —
   anti-padrão (a audiência é o cliente, a vida é curta)
   e factualmente insuficiente (sem username nem grupos,
@@ -143,7 +143,7 @@ sem troca.**
   confidencial separado pro servidor; o userinfo valida
   com o próprio token apresentado. **O device code flow**
   (a Authelia também o expõe) — é pra aparelho sem
-  navegador; cliente do Mocambo ou tem navegador, ou é
+  navegador; cliente do Cafofo ou tem navegador, ou é
   headless com token.
 - **CLI headless**: sem navegador, a credencial é o **token
   gerado na interface do serviço, com ACL** — o modelo do
@@ -165,18 +165,18 @@ de sync enxuta que ganha cara depois.
 ## Padrão da casa de autenticação (a forma tulipa de proceder)
 
 A decisão 4 virou padrão da frota, registrado aqui porque o
-desenho do Mocambo é a sua primeira instância completa:
+desenho do Cafofo é a sua primeira instância completa:
 
 - **Login humano: OIDC via Authelia.**
 - **Acesso de máquina: tokens gerados na interface do
   próprio serviço, com ACLs** — escopo por token, exibição
   única do valor em claro, revogação com efeito imediato,
-  auditoria (o modelo entregue no Mocambo pelo #110).
+  auditoria (o modelo entregue no Cafofo pelo #110).
 
 Lista final (2026-12-21):
 
 - **Lauda** — no padrão (o SSO OIDC já pedido no lauda#219).
-- **Mocambo** — este desenho.
+- **Cafofo** — este desenho.
 - **Trama** — desenho próprio pela **dupla auth**: o
   IndieAuth, deliberado da web independente, convive com o
   padrão da casa; não é exceção esquecida.
@@ -227,7 +227,7 @@ Lista final (2026-12-21):
 ## Arquitetura proposta
 
 - **Núcleo de sync em Rust, como crate no próprio repo do
-  Mocambo** (membro de workspace novo, ao lado da crate do
+  Cafofo** (membro de workspace novo, ao lado da crate do
   servidor). Domínio puro com portas, sem I/O direto
   (GOST-27): varredura de fontes, fila persistente que
   nunca rebaixa estado, hash em fluxo, cliente WebDAV +

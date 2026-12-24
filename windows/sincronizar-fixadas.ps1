@@ -2,21 +2,21 @@
 # baixa o que falta/divergiu, sobe edicao local pela adjudicacao
 # do servidor (#60) e aplica tombstone (#67). O resto continua
 # sob demanda pela unidade mapeada.
-# Uso: $env:MOCAMBO_TOKEN = "<token rw>"
+# Uso: $env:CAFOFO_TOKEN = "<token rw>"
 #      .\sincronizar-fixadas.ps1 -Servidor https://... -Usuario lisi
 param(
     [Parameter(Mandatory = $true)][string]$Servidor,
     [Parameter(Mandatory = $true)][string]$Usuario,
-    [string]$PastaLocal = (Join-Path $env:USERPROFILE "MocamboFixadas"),
+    [string]$PastaLocal = (Join-Path $env:USERPROFILE "CafofoFixadas"),
     [string]$DeviceId = "windows-lisi"
 )
 
 $ErrorActionPreference = "Stop"
 $Servidor = $Servidor.TrimEnd("/")
 
-$token = $env:MOCAMBO_TOKEN
+$token = $env:CAFOFO_TOKEN
 if ([string]::IsNullOrEmpty($token)) {
-    $tokenSeguro = Read-Host "Token de servico rw do Mocambo" -AsSecureString
+    $tokenSeguro = Read-Host "Token de servico rw do Cafofo" -AsSecureString
     $ponteiro = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($tokenSeguro)
     try {
         $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto($ponteiro)
@@ -40,7 +40,7 @@ function Hash-Local([string]$Arquivo) {
 if (-not (Test-Path $PastaLocal)) {
     New-Item -ItemType Directory -Path $PastaLocal | Out-Null
 }
-$arquivoEstado = Join-Path $PastaLocal ".mocambo-estado.json"
+$arquivoEstado = Join-Path $PastaLocal ".cafofo-estado.json"
 $estado = @{}
 if (Test-Path $arquivoEstado) {
     $lido = Get-Content $arquivoEstado -Raw | ConvertFrom-Json
@@ -81,11 +81,11 @@ function Baixar([string]$Caminho, [string]$Destino) {
 function Subir([string]$Caminho, [string]$Origem, [string]$Base) {
     $declarado = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $extras = @{
-        "x-mocambo-declared-mtime" = "$declarado"
-        "x-mocambo-device-id"      = $DeviceId
+        "x-cafofo-declared-mtime" = "$declarado"
+        "x-cafofo-device-id"      = $DeviceId
     }
     if (-not [string]::IsNullOrEmpty($Base)) {
-        $extras["x-mocambo-base-sha256"] = $Base
+        $extras["x-cafofo-base-sha256"] = $Base
     }
     $todos = $cabecalhos.Clone()
     foreach ($chave in $extras.Keys) { $todos[$chave] = $extras[$chave] }
@@ -144,7 +144,7 @@ foreach ($pasta in @($manifesto.pinned)) {
     Get-ChildItem $pastaLocalFixada -Recurse -File | ForEach-Object {
         $relativo = $_.FullName.Substring($PastaLocal.Length).TrimStart("\") -replace "\\", "/"
         if ($conhecidos.ContainsKey($relativo)) { return }
-        if ($relativo -eq ".mocambo-estado.json") { return }
+        if ($relativo -eq ".cafofo-estado.json") { return }
         $resultado = Subir $relativo $_.FullName $estado[$relativo]
         if ($resultado.sha256) { $estado[$relativo] = $resultado.sha256 }
     }

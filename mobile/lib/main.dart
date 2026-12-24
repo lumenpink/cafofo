@@ -18,17 +18,17 @@ import 'views/settings_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MocamboApp());
+  runApp(const CafofoApp());
 }
 
-class MocamboApp extends StatefulWidget {
-  const MocamboApp({super.key});
+class CafofoApp extends StatefulWidget {
+  const CafofoApp({super.key});
 
   @override
-  State<MocamboApp> createState() => _MocamboAppState();
+  State<CafofoApp> createState() => _CafofoAppState();
 }
 
-class _MocamboAppState extends State<MocamboApp> {
+class _CafofoAppState extends State<CafofoApp> {
   AppConfig _config = const AppConfig();
   ConfigStore? _configStore;
   SyncQueueStore? _queueStore;
@@ -407,7 +407,7 @@ class _MocamboAppState extends State<MocamboApp> {
     ];
 
     return MaterialApp(
-      title: 'Mocambo',
+      title: 'Cafofo',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,

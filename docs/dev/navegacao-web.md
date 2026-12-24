@@ -1,7 +1,7 @@
 # Navegação web do espaço (#95)
 
 Contrato permanente da interface web de navegação de diretórios
-servida pelo próprio servidor Mocambo. Vale para a página em `/`
+servida pelo próprio servidor Cafofo. Vale para a página em `/`
 (e `/ui`), para `GET /api/files` e para `GET /raw/{caminho}`.
 
 ## Estado de fato (conferido em 2026-12-21, contra servidor local)

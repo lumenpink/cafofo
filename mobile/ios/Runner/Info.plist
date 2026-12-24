@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mocambo</string>
+	<string>Cafofo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Mocambo</string>
+	<string>Cafofo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,9 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>O Mocambo precisa de acesso à sua biblioteca para sincronização e linha do tempo.</string>
+	<string>O Cafofo precisa de acesso à sua biblioteca para sincronização e linha do tempo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>O Mocambo precisa de permissão para salvar fotos e vídeos sincronizados.</string>
+	<string>O Cafofo precisa de permissão para salvar fotos e vídeos sincronizados.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

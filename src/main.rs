@@ -1,7 +1,7 @@
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::service_tokens::ServiceTokenScope;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::service_tokens::ServiceTokenScope;
 use std::str::FromStr;
 use tracing::info;
 
@@ -94,11 +94,11 @@ fn run_service_token_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Er
     Ok(true)
 }
 
-/// CLI de configuração XDG (#12): `mocambo config show|get|pin|unpin|
+/// CLI de configuração XDG (#12): `cafofo config show|get|pin|unpin|
 /// set-auto-check|set-channel|set-auto-update`. Retorna `true` se o
 /// comando foi tratado e o servidor não deve subir.
 fn run_user_config_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
-    use mocambo::user_config::{config_path, process_env, Channel, UserConfig};
+    use cafofo::user_config::{config_path, process_env, Channel, UserConfig};
 
     if args.get(1).map(String::as_str) != Some("config") {
         return Ok(false);
@@ -174,14 +174,14 @@ fn run_user_config_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Erro
     Ok(true)
 }
 
-/// CLI do updater (#12): `mocambo check-update|update|generate-manifest`.
+/// CLI do updater (#12): `cafofo check-update|update|generate-manifest`.
 /// Retorna `true` se o comando foi tratado e o servidor não deve subir.
 fn run_updater_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
-    use mocambo::updater::{
+    use cafofo::updater::{
         base_url_from, build_manifest, check_update, install_path, now_unix, rfc3339_now,
         run_update, CheckRequest, UpdateOutcome, UpdateRequest, DEFAULT_BASE_URL,
     };
-    use mocambo::user_config::{
+    use cafofo::user_config::{
         config_path, effective_channel, process_env, state_path, Channel, UserConfig,
     };
     use std::str::FromStr;
@@ -247,7 +247,7 @@ fn run_updater_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> 
     let config = UserConfig::load(&config_path(&env))?;
     let channel = effective_channel(
         flag_channel,
-        env.get("MOCAMBO_CHANNEL").map(String::as_str),
+        env.get("CAFOFO_CHANNEL").map(String::as_str),
         &config,
     );
     let base_url = base_url_from(&env, flag_base.as_deref());
@@ -298,12 +298,12 @@ fn run_updater_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> 
             match outcome {
                 UpdateOutcome::Updated { version, backup } => {
                     println!(
-                        "mocambo atualizado para {version} (backup: {})",
+                        "cafofo atualizado para {version} (backup: {})",
                         backup.display()
                     );
                 }
                 UpdateOutcome::AlreadyCurrent { version } => {
-                    println!("mocambo já está atualizado ({version})");
+                    println!("cafofo já está atualizado ({version})");
                 }
             }
         }
@@ -318,7 +318,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // #26: versão canônica de compilação (sincronizada com VERSION
     // pelo CCCP), sem subir servidor nem carregar configuração.
     if matches!(args.get(1).map(String::as_str), Some("--version" | "-V")) {
-        println!("mocambo {}", env!("CARGO_PKG_VERSION"));
+        println!("cafofo {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if run_user_config_cli(&args)? {
@@ -333,12 +333,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // #12: checagem de atualização em segundo plano (não-bloqueante,
     // stderr, silêncio se pinado/dentro do intervalo).
-    mocambo::updater::startup_check_async();
+    cafofo::updater::startup_check_async();
 
     tracing_subscriber::fmt::init();
 
     let config = Config::from_env();
-    info!("Iniciando Mocambo Storage...");
+    info!("Iniciando Cafofo Storage...");
     info!("Storage dir: {:?}", config.storage_dir);
     info!("DB path: {:?}", config.db_path);
 
@@ -346,7 +346,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = create_app(config.clone(), db).await?;
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
-    info!("Mocambo rodando em http://{}", listener.local_addr()?);
+    info!("Cafofo rodando em http://{}", listener.local_addr()?);
 
     axum::serve(
         listener,

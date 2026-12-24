@@ -1,7 +1,7 @@
 {
-  "name": "mocambo",
+  "name": "cafofo",
   "forge": "git.2lp.in",
-  "slug": "lumen/mocambo",
+  "slug": "lumen/cafofo",
   "description": "Armazenamento soberano de arquivos com WebDAV, ingestão inteligente e busca semântica",
   "topics": [
     "storage",
@@ -17,6 +17,6 @@
   "website": "https://vault.lohn.in",
   "is_upstream": false,
   "group": "",
-  "banner": "assets/banners/mocambo-banner.png",
+  "banner": "assets/banners/cafofo-banner.png",
   "category": "apps"
 }

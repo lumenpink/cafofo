@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <application
-        android:label="Mocambo"
+        android:label="Cafofo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -31,11 +31,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Mocambo no app de arquivos e no seletor padrão (SAF, #62):
+        <!-- Cafofo no app de arquivos e no seletor padrão (SAF, #62):
              pasta fixada offline, resto sob demanda. -->
         <provider
-            android:name=".MocamboDocumentsProvider"
-            android:authorities="in.twolp.mocambo.documents"
+            android:name=".CafofoDocumentsProvider"
+            android:authorities="in.twolp.cafofo.documents"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

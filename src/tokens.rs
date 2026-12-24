@@ -1,7 +1,7 @@
-//! Adoção da crate `cara-cracha` (módulo `tokens`) pelo Mocambo
+//! Adoção da crate `cara-cracha` (módulo `tokens`) pelo Cafofo
 //! (#125; contrato em docs/dev/tokens-de-servico-web.md).
 //!
-//! Aqui mora o que é do Mocambo na adoção: o catálogo de escopos
+//! Aqui mora o que é do Cafofo na adoção: o catálogo de escopos
 //! do serviço, a montagem do `ServicoTokens` sobre a `LojaSqlite`
 //! no mesmo arquivo do banco do app, a migração dos tokens
 //! legados (#49/#110) para a loja da crate, as rotas da crate com
@@ -20,22 +20,22 @@ use std::sync::{Arc, Mutex};
 use crate::auth::{is_ip_in_cidrs, peer_ip_from_extensions};
 use crate::service_tokens::{ServiceTokenInfo, ServiceTokenScope, VerifiedServiceToken};
 
-/// O serviço de tokens do Mocambo, sobre a loja SQLite da crate.
-pub type ServicoTokensMocambo = ServicoTokens<LojaSqlite, EntropiaSO, RelogioSistema>;
+/// O serviço de tokens do Cafofo, sobre a loja SQLite da crate.
+pub type ServicoTokensCafofo = ServicoTokens<LojaSqlite, EntropiaSO, RelogioSistema>;
 
 /// Handle compartilhado do serviço (a `Database` e as bordas).
-pub type ServicoCompartilhado = Arc<Mutex<ServicoTokensMocambo>>;
+pub type ServicoCompartilhado = Arc<Mutex<ServicoTokensCafofo>>;
 
-/// Prefixo dos tokens do Mocambo, herdado do #49.
+/// Prefixo dos tokens do Cafofo, herdado do #49.
 pub const PREFIXO: &str = crate::service_tokens::SERVICE_TOKEN_PREFIX;
 
-/// Catálogo de escopos do Mocambo, publicado em
+/// Catálogo de escopos do Cafofo, publicado em
 /// `GET /api/service-tokens/catalog`. Os ids são os escopos reais
 /// do #49 (`read`/`rw`): renomear quebraria os tokens emitidos e
 /// a checagem de escopo da autenticação (decisão no contrato).
-pub fn catalogo_mocambo() -> Catalogo {
+pub fn catalogo_cafofo() -> Catalogo {
     Catalogo::novo(
-        "mocambo",
+        "cafofo",
         vec![
             Escopo {
                 id: "read".to_string(),
@@ -57,13 +57,13 @@ pub fn catalogo_mocambo() -> Catalogo {
             },
         ],
     )
-    .expect("catálogo do Mocambo é válido por construção")
+    .expect("catálogo do Cafofo é válido por construção")
 }
 
 /// Configuração do serviço adotante: prefixo + catálogo.
-pub fn config_mocambo() -> ConfigServico {
-    ConfigServico::nova(PREFIXO, catalogo_mocambo())
-        .expect("configuração do Mocambo é válida por construção")
+pub fn config_cafofo() -> ConfigServico {
+    ConfigServico::nova(PREFIXO, catalogo_cafofo())
+        .expect("configuração do Cafofo é válida por construção")
 }
 
 /// Abre a loja da crate no arquivo dado (o banco do app): o
@@ -76,7 +76,7 @@ pub fn abrir_loja(caminho: &Path) -> Result<LojaSqlite, ErroLoja> {
 /// relógio do sistema.
 pub fn montar_servico(loja: LojaSqlite) -> ServicoCompartilhado {
     Arc::new(Mutex::new(ServicoTokens::novo(
-        config_mocambo(),
+        config_cafofo(),
         loja,
         EntropiaSO,
         RelogioSistema,
@@ -222,13 +222,13 @@ async fn guarda_proxy_confiavel(
 }
 
 /// As rotas de tokens da crate, prontas para mergear na raiz do
-/// roteador do Mocambo: página `/tokens`, API do contrato e
-/// catálogo, atrás da guarda de proxy confiável. O Mocambo não
+/// roteador do Cafofo: página `/tokens`, API do contrato e
+/// catálogo, atrás da guarda de proxy confiável. O Cafofo não
 /// declara identidades de serviço gerenciáveis: cada usuária
 /// administra só os próprios tokens, como no #110.
 pub fn rotas_tokens(loja: LojaSqlite, trusted_proxy_cidrs: Vec<String>) -> axum::Router {
     let gestao = ConfigGestao::nova(Vec::new());
-    let servico = ServicoTokens::novo(config_mocambo(), loja, EntropiaSO, RelogioSistema);
+    let servico = ServicoTokens::novo(config_cafofo(), loja, EntropiaSO, RelogioSistema);
     axum_adapter::rotas(gestao, servico).layer(axum::middleware::from_fn_with_state(
         trusted_proxy_cidrs,
         guarda_proxy_confiavel,

@@ -6,8 +6,8 @@ pub struct FuxicoShareRequest {
     pub file_name: String,
     pub file_size: i64,
     pub mime_type: String,
-    pub mocambo_token: String,
-    pub mocambo_stream_url: String,
+    pub cafofo_token: String,
+    pub cafofo_stream_url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ttl: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,13 +57,13 @@ impl FuxicoClient {
         &self,
         req: &FuxicoShareRequest,
     ) -> Result<FuxicoShareResponse, Box<dyn std::error::Error + Send + Sync>> {
-        let url = format!("{}/api/mocambo/share", self.base_url);
+        let url = format!("{}/api/cafofo/share", self.base_url);
         let mut builder = self.client.post(&url).json(req);
         if !self.token.is_empty() {
             builder = builder.bearer_auth(&self.token);
         }
         if !self.validation_token.is_empty() {
-            builder = builder.header("X-Mocambo-Validation-Token", &self.validation_token);
+            builder = builder.header("X-Cafofo-Validation-Token", &self.validation_token);
         }
 
         let resp = builder.send().await?;
@@ -81,13 +81,13 @@ impl FuxicoClient {
         &self,
         slug: &str,
     ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
-        let url = format!("{}/api/mocambo/share/{}", self.base_url, slug);
+        let url = format!("{}/api/cafofo/share/{}", self.base_url, slug);
         let mut builder = self.client.delete(&url);
         if !self.token.is_empty() {
             builder = builder.bearer_auth(&self.token);
         }
         if !self.validation_token.is_empty() {
-            builder = builder.header("X-Mocambo-Validation-Token", &self.validation_token);
+            builder = builder.header("X-Cafofo-Validation-Token", &self.validation_token);
         }
 
         let resp = builder.send().await?;

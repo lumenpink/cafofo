@@ -858,7 +858,7 @@ async fn create_share_handler(
         Ok(None) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(json!({ "error": "Arquivo não encontrado no storage do Mocambo" })),
+                Json(json!({ "error": "Arquivo não encontrado no storage do Cafofo" })),
             )
                 .into_response();
         }
@@ -883,7 +883,7 @@ async fn create_share_handler(
     let hash = hex::encode(hasher.finalize());
     let token = format!("moca_tok_{}", &hash[..32]);
 
-    // O Mocambo é a autoridade do prazo: ttl vira expires_at gravado
+    // O Cafofo é a autoridade do prazo: ttl vira expires_at gravado
     // aqui e enviado ao Fuxico; prevalece a expiração mais cedo.
     let expires_at = match parse_ttl_expires_at(payload.ttl.as_deref(), now_secs) {
         Ok(Some(exp)) if exp <= now_secs => {
@@ -905,7 +905,7 @@ async fn create_share_handler(
 
     let stream_url = format!(
         "{}/api/internal/stream/{}",
-        state.config.mocambo_internal_url.trim_end_matches('/'),
+        state.config.cafofo_internal_url.trim_end_matches('/'),
         token
     );
 
@@ -913,8 +913,8 @@ async fn create_share_handler(
         file_name: file.file_name.clone(),
         file_size: file.file_size,
         mime_type: file.mime_type.clone(),
-        mocambo_token: token.clone(),
-        mocambo_stream_url: stream_url,
+        cafofo_token: token.clone(),
+        cafofo_stream_url: stream_url,
         ttl: payload.ttl,
         expires_at,
     };
@@ -1011,7 +1011,7 @@ async fn revoke_share_handler(
         }
     }
 
-    // Revogação local primeiro: o Mocambo é a fonte da verdade do
+    // Revogação local primeiro: o Cafofo é a fonte da verdade do
     // conteúdo e o stream morre mesmo se a borda não confirmar.
     // O resultado do Fuxico é declarado, nunca ignorado em silêncio.
     if let Err(e) = state.db.revoke_share(&token) {
@@ -1624,9 +1624,9 @@ async fn sync_upload_handler(
             .into_response();
     };
     let declared =
-        header_str(&headers, "x-mocambo-declared-mtime").and_then(|v| v.parse::<i64>().ok());
-    let base = header_str(&headers, "x-mocambo-base-sha256");
-    let device = header_str(&headers, "x-mocambo-device-id");
+        header_str(&headers, "x-cafofo-declared-mtime").and_then(|v| v.parse::<i64>().ok());
+    let base = header_str(&headers, "x-cafofo-base-sha256");
+    let device = header_str(&headers, "x-cafofo-device-id");
     audit_service_token(&state.db, &identity, "PUT /api/sync/files", Some(&rel));
     match crate::conflicts::adjudicate_upload(
         &state.db,
