@@ -8,6 +8,7 @@ pub mod drive;
 pub mod fuxico;
 pub mod indexer;
 pub mod offload;
+pub mod oidc;
 pub mod pipelines;
 pub mod s3;
 pub mod service_tokens;

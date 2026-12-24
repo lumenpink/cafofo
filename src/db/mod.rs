@@ -290,6 +290,17 @@ impl Database {
              CREATE INDEX IF NOT EXISTS idx_service_token_audit_token
                  ON service_token_audit(token_id);
 
+             CREATE TABLE IF NOT EXISTS oidc_access_audit (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 user_id TEXT NOT NULL,
+                 route TEXT NOT NULL,
+                 target TEXT,
+                 created_at INTEGER NOT NULL
+             );
+
+             CREATE INDEX IF NOT EXISTS idx_oidc_access_audit_user
+                 ON oidc_access_audit(user_id);
+
              CREATE TABLE IF NOT EXISTS pinned_folders (
                  user_id TEXT NOT NULL,
                  device_id TEXT NOT NULL,
@@ -1542,6 +1553,27 @@ impl Database {
             .unwrap()
             .registrar_acesso(&crate::tokens::de_verified(verified), route, target)
             .map_err(Self::erro_token)
+    }
+
+    /// Registra um acesso autenticado pela porta OIDC (#115):
+    /// auditoria com usuária, rota e alvo — nunca o access token.
+    pub fn registrar_acesso_oidc(
+        &self,
+        user_id: &str,
+        route: &str,
+        target: Option<&str>,
+    ) -> Result<(), rusqlite::Error> {
+        let agora = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO oidc_access_audit (user_id, route, target, created_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![user_id, route, target, agora],
+        )?;
+        Ok(())
     }
 
     pub fn list_service_token_audit(

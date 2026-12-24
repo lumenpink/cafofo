@@ -141,6 +141,7 @@ async fn test_oidc_userinfo_fora_do_ar_401() {
 async fn test_oidc_desligado_bearer_estranho_ignorado() {
     let temp_dir = TempDir::new().unwrap();
     let config = Config::new_for_test(temp_dir.path());
+    std::fs::create_dir_all(config.user_dir("default").join("zotero")).unwrap();
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
@@ -183,25 +184,22 @@ async fn test_oidc_username_invalido_do_userinfo_401() {
 async fn test_oidc_pessoa_passa_onde_token_de_servico_nao_passa() {
     let (addr, _chamadas) = spawn_userinfo_falso().await;
     let (_tmp, config) = config_com_oidc(addr);
+    std::fs::create_dir_all(config.user_dir("lumen").join("zotero")).unwrap();
     let db = Database::init(&config.db_path).unwrap();
     let app = create_app(config.clone(), db.clone()).await.unwrap();
 
-    // Gestão de tokens é rota de pessoa: bearer OIDC entra.
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/service-tokens")
-        .header("Authorization", "Bearer token-bom")
-        .body(Body::empty())
-        .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(
-        res.status(),
-        StatusCode::OK,
-        "identidade OIDC é pessoa e lista os tokens"
-    );
+    // Escrita WebDAV é onde o token `read` é recusado e a pessoa
+    // passa: a identidade OIDC escreve como a usuária do userinfo.
+    let status = put_dav(app.clone(), "/dav/zotero/da-pessoa.pdf", "token-bom").await;
+    assert!(status.is_success(), "pessoa OIDC escreve: {status}");
+    let file = db
+        .get_file_by_storage_path("users/lumen/zotero/da-pessoa.pdf")
+        .unwrap()
+        .expect("arquivo da pessoa indexado");
+    assert_eq!(file.user_id, "lumen");
 
-    // Regressão: cria um token de serviço (como pessoa, Remote-User)
-    // e confere que ELE segue recusado na mesma rota.
+    // Regressão: cria um token de serviço `read` (como pessoa,
+    // Remote-User) e confere que ELE segue recusado na escrita.
     let create = Request::builder()
         .method("POST")
         .uri("/api/service-tokens")
@@ -220,17 +218,11 @@ async fn test_oidc_pessoa_passa_onde_token_de_servico_nao_passa() {
     let criado: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let token = criado["token"].as_str().expect("token em claro na criação");
 
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/service-tokens")
-        .header("Authorization", format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap();
-    let res = app.oneshot(req).await.unwrap();
+    let status = put_dav(app, "/dav/zotero/do-servico.pdf", token).await;
     assert_eq!(
-        res.status(),
+        status,
         StatusCode::FORBIDDEN,
-        "token de serviço segue recusado na gestão"
+        "token de serviço read segue recusado na escrita"
     );
 }
 

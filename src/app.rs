@@ -1,6 +1,6 @@
 use crate::api::{router as api_router, AppState};
 use crate::auth::{
-    audit_service_token, ensure_write_allowed, extract_identity, peer_ip_from_extensions,
+    audit_access, ensure_write_allowed, extract_identity, peer_ip_from_extensions,
 };
 use crate::config::Config;
 use crate::db::Database;
@@ -47,16 +47,20 @@ pub async fn create_app(
 
     let lock_system = (*MemLs::new()).clone();
 
+    let oidc = crate::oidc::OidcValidator::from_config(&config).map(Arc::new);
+
     let state = AppState {
         db: db.clone(),
         config: config.clone(),
         fuxico: fuxico.clone(),
         vision,
+        oidc: oidc.clone(),
     };
 
     let app = api_router(state).fallback(move |req: Request| {
         let config = config.clone();
         let db = db.clone();
+        let oidc = oidc.clone();
         let fuxico = fuxico.clone();
         let indexer_handle = indexer_handle.clone();
         let pipelines_arc = pipelines_arc.clone();
@@ -64,7 +68,15 @@ pub async fn create_app(
         let lock_system = lock_system.clone();
         async move {
             let peer_ip = peer_ip_from_extensions(req.extensions());
-            let identity = match extract_identity(&config, &db, peer_ip, req.headers()) {
+            let identity = match extract_identity(
+                &config,
+                &db,
+                oidc.as_deref(),
+                peer_ip,
+                req.headers(),
+            )
+            .await
+            {
                 Ok(id) => id,
                 Err(err) => return err.into_http_response(),
             };
@@ -74,7 +86,7 @@ pub async fn create_app(
             if let Err(resp) = ensure_write_allowed(&identity) {
                 return *resp;
             }
-            audit_service_token(
+            audit_access(
                 &db,
                 &identity,
                 &format!("WebDAV {}", req.method()),

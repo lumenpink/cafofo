@@ -17,6 +17,10 @@ pub struct RequestIdentity {
     /// Presente quando a identidade veio de um token de serviço (#49).
     /// Nesse caso vale o escopo do token: somente leitura.
     pub service_token: Option<VerifiedServiceToken>,
+    /// Verdadeiro quando a identidade veio da porta OIDC (#115):
+    /// access token validado no userinfo da Authelia. Identidade
+    /// de pessoa, auditada na tabela própria.
+    pub via_oidc: bool,
 }
 
 impl RequestIdentity {
@@ -32,6 +36,7 @@ pub enum AuthError {
     InvalidUsername,
     Unauthenticated,
     InvalidServiceToken,
+    InvalidAccessToken,
 }
 
 impl AuthError {
@@ -66,6 +71,14 @@ impl AuthError {
                 "Token de serviço inválido ou expirado",
             )
                 .into_response(),
+            // Porta OIDC (#115): credencial apresentada e recusada
+            // pelo provedor — 401 com desafio Bearer, sem fallback.
+            AuthError::InvalidAccessToken => (
+                StatusCode::UNAUTHORIZED,
+                [(axum::http::header::WWW_AUTHENTICATE, "Bearer")],
+                "Token de acesso inválido ou expirado",
+            )
+                .into_response(),
         }
     }
 }
@@ -95,6 +108,7 @@ fn presented_service_token_identity(
                 user_id: verified.user_id.clone(),
                 groups: verified.groups.clone(),
                 service_token: Some(verified),
+                via_oidc: false,
             })
         }
         _ => Err(AuthError::InvalidServiceToken),
@@ -140,9 +154,11 @@ pub fn ensure_write_allowed(identity: &RequestIdentity) -> Result<(), Box<Respon
     }
 }
 
-/// Registra auditoria quando o acesso veio de token de serviço.
-/// Falha de auditoria não derruba a leitura.
-pub fn audit_service_token(
+/// Registra auditoria do acesso conforme a origem da identidade:
+/// token de serviço na tabela dele, porta OIDC na dela. Identidade
+/// comum (Remote-User) não é auditada, como sempre foi. Falha de
+/// auditoria não derruba a leitura.
+pub fn audit_access(
     db: &Database,
     identity: &RequestIdentity,
     route: &str,
@@ -150,6 +166,23 @@ pub fn audit_service_token(
 ) {
     if let Some(token) = &identity.service_token {
         let _ = db.registrar_acesso_service_token(token, route, target);
+    } else if identity.via_oidc {
+        let _ = db.registrar_acesso_oidc(&identity.user_id, route, target);
+    }
+}
+
+/// Bearer bruto do cabeçalho `Authorization`, sem juízo de formato:
+/// quem decide o que ele é são as vias de identidade, na ordem.
+fn bearer_token_bruto(headers: &HeaderMap) -> Option<String> {
+    let raw = headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
+    let token = raw.strip_prefix("Bearer ")?.trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
     }
 }
 
@@ -265,14 +298,27 @@ fn parse_groups(raw: &str) -> Vec<String> {
 /// Token de serviço (`Authorization: Bearer cafo_svc_...`, #49) tem precedência:
 /// se o formato é apresentado, ele precisa verificar — token inválido, expirado
 /// ou revogado é `401`, sem cair para o fallback Remote-User/`default`.
-pub fn extract_identity(
+///
+/// Bearer que não é token de serviço, com a porta OIDC configurada
+/// (#115), é access token de cliente: valida no userinfo ou é `401`,
+/// também sem fallback. Sem a porta configurada, segue ignorado
+/// como sempre foi.
+pub async fn extract_identity(
     config: &Config,
     db: &Database,
+    oidc: Option<&crate::oidc::OidcValidator>,
     peer_ip: IpAddr,
     headers: &HeaderMap,
 ) -> Result<RequestIdentity, AuthError> {
     if let Some(identity) = presented_service_token_identity(db, headers) {
         return identity;
+    }
+
+    if let (Some(validador), Some(bruto)) = (oidc, bearer_token_bruto(headers)) {
+        return validador
+            .validar(&bruto)
+            .await
+            .ok_or(AuthError::InvalidAccessToken);
     }
 
     let remote_user = header_non_empty(headers, "remote-user")
@@ -292,6 +338,7 @@ pub fn extract_identity(
                 user_id: raw_user.to_string(),
                 groups,
                 service_token: None,
+                via_oidc: false,
             });
         }
     }
@@ -304,5 +351,6 @@ pub fn extract_identity(
         user_id: "default".to_string(),
         groups: Vec::new(),
         service_token: None,
+        via_oidc: false,
     })
 }
