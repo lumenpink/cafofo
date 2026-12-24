@@ -10,7 +10,7 @@ set -eo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOWS_DIR="${ROOT_DIR}/.github/workflows"
 
-echo "=== [TEST] CI sem token de download (mocambo#83) ==="
+echo "=== [TEST] CI sem token de download (cafofo#83) ==="
 
 audit_workflow_file() {
     local file="$1"

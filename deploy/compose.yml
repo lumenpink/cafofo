@@ -1,25 +1,25 @@
 services:
-  mocambo:
-    image: mocambo:latest
+  cafofo:
+    image: cafofo:latest
     build:
       context: ..
       dockerfile: Dockerfile
-    container_name: mocambo
+    container_name: cafofo
     restart: unless-stopped
     user: "10001:10001"
     environment:
       - PORT=8080
       - HOST=0.0.0.0
       - STORAGE_DIR=/data/storage
-      - DB_PATH=/data/mocambo.db
+      - DB_PATH=/data/cafofo.db
       - FUXICO_BASE_URL=${FUXICO_BASE_URL:-https://2lp.in}
       - FUXICO_API_TOKEN=${FUXICO_API_TOKEN:-}
-      - MOCAMBO_INTERNAL_URL=${MOCAMBO_INTERNAL_URL:-http://mocambo:8080}
-      - MOCAMBO_FUXICO_VALIDATION_TOKEN=${MOCAMBO_FUXICO_VALIDATION_TOKEN:-}
+      - CAFOFO_INTERNAL_URL=${CAFOFO_INTERNAL_URL:-http://cafofo:8080}
+      - CAFOFO_FUXICO_VALIDATION_TOKEN=${CAFOFO_FUXICO_VALIDATION_TOKEN:-}
       - RUST_LOG=info
     volumes:
-      - /srv/mocambo/storage:/data/storage
-      - /srv/mocambo/data:/data
+      - /srv/cafofo/storage:/data/storage
+      - /srv/cafofo/data:/data
     networks:
       - infra_net
     healthcheck:

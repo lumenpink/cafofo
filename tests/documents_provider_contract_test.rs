@@ -15,8 +15,8 @@ fn read(path: &str) -> String {
 fn manifesto_declara_provedor_saf() {
     let manifest = read("mobile/android/app/src/main/AndroidManifest.xml");
     for expected in [
-        ".MocamboDocumentsProvider",
-        "in.twolp.mocambo.documents",
+        ".CafofoDocumentsProvider",
+        "in.twolp.cafofo.documents",
         "android.permission.MANAGE_DOCUMENTS",
         "android.content.action.DOCUMENTS_PROVIDER",
         "android:grantUriPermissions=\"true\"",
@@ -32,7 +32,7 @@ fn manifesto_declara_provedor_saf() {
 #[test]
 fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
     let kotlin =
-        read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt");
+        read("mobile/android/app/src/main/kotlin/in/twolp/cafofo/CafofoDocumentsProvider.kt");
     for expected in [
         "DocumentsProvider",
         "queryRoots",
@@ -50,8 +50,8 @@ fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
         "/api/sync/files/",
         "confirm=all",
         "/api/sync/tombstones/ack",
-        "x-mocambo-base-sha256",
-        "x-mocambo-declared-mtime",
+        "x-cafofo-base-sha256",
+        "x-cafofo-declared-mtime",
         // Mesmo dispositivo do cliente Dart:
         "\"app\"",
         // Configuração que o app já persiste (provedor acorda sem Flutter):
@@ -59,7 +59,7 @@ fn kotlin_implementa_operacoes_saf_sobre_rotas_reais() {
     ] {
         assert!(
             kotlin.contains(expected),
-            "MocamboDocumentsProvider.kt deve conter {expected}"
+            "CafofoDocumentsProvider.kt deve conter {expected}"
         );
     }
 }
@@ -89,7 +89,7 @@ fn consultas_respondem_do_snapshot_e_refresh_e_assincrono() {
     // é por operação: nenhuma chama refresh direto — quem roda o
     // refresh é o requestRefresh, na thread do executor.
     let kotlin =
-        read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt");
+        read("mobile/android/app/src/main/kotlin/in/twolp/cafofo/CafofoDocumentsProvider.kt");
     for method in [
         "queryRoots",
         "queryDocument",
@@ -119,7 +119,7 @@ fn consultas_respondem_do_snapshot_e_refresh_e_assincrono() {
     ] {
         assert!(
             kotlin.contains(expected),
-            "MocamboDocumentsProvider.kt deve conter {expected} (#98)"
+            "CafofoDocumentsProvider.kt deve conter {expected} (#98)"
         );
     }
 }
@@ -136,8 +136,8 @@ fn harness_de_prova_do_provider_versionado_no_repo() {
         "tools/provider-harness/gradle/wrapper/gradle-wrapper.properties",
         "tools/provider-harness/gradle/wrapper/gradle-wrapper.jar",
         "tools/provider-harness/run.sh",
-        "tools/provider-harness/src/main/java/in/twolp/mocambo/R.java",
-        "tools/provider-harness/src/test/kotlin/in/twolp/mocambo/ProviderHarnessTest.kt",
+        "tools/provider-harness/src/main/java/in/twolp/cafofo/R.java",
+        "tools/provider-harness/src/test/kotlin/in/twolp/cafofo/ProviderHarnessTest.kt",
     ] {
         assert!(
             Path::new(path).exists(),
@@ -146,8 +146,8 @@ fn harness_de_prova_do_provider_versionado_no_repo() {
     }
     let build = read("tools/provider-harness/build.gradle");
     assert!(
-        build.contains("MocamboDocumentsProvider.kt"),
-        "o harness compila o MocamboDocumentsProvider.kt real do app"
+        build.contains("CafofoDocumentsProvider.kt"),
+        "o harness compila o CafofoDocumentsProvider.kt real do app"
     );
     assert!(
         build.contains("robolectric"),
@@ -159,7 +159,7 @@ fn harness_de_prova_do_provider_versionado_no_repo() {
     );
     assert!(
         !Path::new(
-            "tools/provider-harness/src/main/kotlin/in/twolp/mocambo/MocamboDocumentsProvider.kt"
+            "tools/provider-harness/src/main/kotlin/in/twolp/cafofo/CafofoDocumentsProvider.kt"
         )
         .exists(),
         "o harness não pode carregar cópia do provedor: a fonte única é a do app"
@@ -170,7 +170,7 @@ fn harness_de_prova_do_provider_versionado_no_repo() {
         "run.sh roda o harness pelo Gradle wrapper"
     );
     assert!(
-        run.contains("mocambo.mode"),
+        run.contains("cafofo.mode"),
         "run.sh exercita os cenários (modos) do harness"
     );
 }
@@ -178,14 +178,14 @@ fn harness_de_prova_do_provider_versionado_no_repo() {
 #[test]
 fn ponte_flutter_avisa_mudanca_pelo_canal() {
     let dart = read("mobile/lib/services/documents_provider.dart");
-    assert!(dart.contains("in.twolp.mocambo/documents"));
+    assert!(dart.contains("in.twolp.cafofo/documents"));
     assert!(dart.contains("notifyChanged"));
     let main = read("mobile/lib/main.dart");
     assert!(
         main.contains("DocumentsProviderBridge"),
         "main.dart deve avisar o provedor ao carregar/salvar configuração"
     );
-    let activity = read("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MainActivity.kt");
-    assert!(activity.contains("in.twolp.mocambo/documents"));
+    let activity = read("mobile/android/app/src/main/kotlin/in/twolp/cafofo/MainActivity.kt");
+    assert!(activity.contains("in.twolp.cafofo/documents"));
     assert!(activity.contains("notifyChanged"));
 }

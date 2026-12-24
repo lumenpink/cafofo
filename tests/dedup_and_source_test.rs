@@ -1,8 +1,8 @@
 use axum::body::{to_bytes, Body};
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use serde_json::Value;
 use std::os::unix::fs::MetadataExt;
 use tempfile::TempDir;
@@ -158,8 +158,8 @@ async fn test_webdav_put_with_source_headers_and_dedup() {
     let req1 = Request::builder()
         .method("PUT")
         .uri("/dav/Timeline/2026/11/camera.jpg")
-        .header("X-Mocambo-Source", "Camera")
-        .header("X-Mocambo-Original-Path", "DCIM/Camera/camera.jpg")
+        .header("X-Cafofo-Source", "Camera")
+        .header("X-Cafofo-Original-Path", "DCIM/Camera/camera.jpg")
         .body(Body::from(content.to_vec()))
         .unwrap();
 
@@ -180,8 +180,8 @@ async fn test_webdav_put_with_source_headers_and_dedup() {
     let req2 = Request::builder()
         .method("PUT")
         .uri("/dav/Timeline/2026/11/whatsapp.jpg")
-        .header("X-Mocambo-Source", "WhatsApp")
-        .header("X-Mocambo-Original-Path", "WhatsApp/whatsapp.jpg")
+        .header("X-Cafofo-Source", "WhatsApp")
+        .header("X-Cafofo-Original-Path", "WhatsApp/whatsapp.jpg")
         .body(Body::from(content.to_vec()))
         .unwrap();
 

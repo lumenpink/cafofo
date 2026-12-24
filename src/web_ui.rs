@@ -344,7 +344,7 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mocambo — Cofre Soberano</title>
+  <title>Cafofo — Cofre Soberano</title>
   <style>
     :root {
       --bg: #0c0e12;
@@ -537,7 +537,7 @@ const WEB_UI_HTML: &str = r#"<!DOCTYPE html>
 <body>
   <header>
     <div class="brand">
-      MOCAMBO
+      CAFOFO
       <span>Cofre Soberano & WebDAV</span>
     </div>
     <nav><a href="/conflitos" style="color: var(--accent);">Conflitos</a> · <a href="/tokens" style="color: var(--accent);">Tokens</a></nav>
@@ -792,7 +792,7 @@ const CONFLICTS_HTML: &str = r#"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mocambo — Conflitos</title>
+<title>Cafofo — Conflitos</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 2rem; }
   table { border-collapse: collapse; width: 100%; }

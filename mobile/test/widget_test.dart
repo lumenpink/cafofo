@@ -8,11 +8,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:mocambo_mobile/main.dart';
+import 'package:cafofo_mobile/main.dart';
 
 void main() {
-  testWidgets('MocamboApp smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const MocamboApp());
+  testWidgets('CafofoApp smoke test', (WidgetTester tester) async {
+    await tester.pumpWidget(const CafofoApp());
     expect(find.byType(MaterialApp), findsOneWidget);
   });
 }

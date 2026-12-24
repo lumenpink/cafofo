@@ -3,10 +3,10 @@
 //! Range/MOVE de verdade. Teste contra o servidor real; a máquina
 //! da Lisi é o passo que fecha o ticket.
 
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::service_tokens::ServiceTokenScope;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::service_tokens::ServiceTokenScope;
 use tempfile::tempdir;
 use tokio::net::TcpListener;
 
@@ -110,7 +110,7 @@ async fn basic_com_token_de_servico_autentica_com_escopo() {
     // Token com prefixo mas inválido: fechado.
     let res = http
         .get(format!("{}/dav/Drive/ola.txt", base))
-        .basic_auth("lisi", Some("moca_svc_invalido"))
+        .basic_auth("lisi", Some("cafo_svc_invalido"))
         .send()
         .await
         .unwrap();

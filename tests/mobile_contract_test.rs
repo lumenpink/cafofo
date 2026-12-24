@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
@@ -18,8 +18,8 @@ fn test_mobile_flutter_project_structure() {
 
     let pubspec_content = fs::read_to_string(pubspec_path).unwrap();
     assert!(
-        pubspec_content.contains("name: mocambo_mobile"),
-        "pubspec.yaml deve declarar mocambo_mobile"
+        pubspec_content.contains("name: cafofo_mobile"),
+        "pubspec.yaml deve declarar cafofo_mobile"
     );
 
     let offload_mgr_path = Path::new("mobile/lib/services/offload_manager.dart");
@@ -108,50 +108,50 @@ async fn test_mobile_contract_api_endpoints() {
 }
 
 #[test]
-fn test_mobile_visual_identity_canonical_mocambo() {
+fn test_mobile_visual_identity_canonical_cafofo() {
     // Android Manifest
     let android_manifest =
         fs::read_to_string("mobile/android/app/src/main/AndroidManifest.xml").unwrap();
     assert!(
-        android_manifest.contains("android:label=\"Mocambo\""),
-        "AndroidManifest.xml deve declarar android:label=\"Mocambo\""
+        android_manifest.contains("android:label=\"Cafofo\""),
+        "AndroidManifest.xml deve declarar android:label=\"Cafofo\""
     );
 
     // Flutter main.dart
     let main_dart = fs::read_to_string("mobile/lib/main.dart").unwrap();
     assert!(
-        main_dart.contains("title: 'Mocambo'"),
-        "mobile/lib/main.dart deve declarar title: 'Mocambo'"
+        main_dart.contains("title: 'Cafofo'"),
+        "mobile/lib/main.dart deve declarar title: 'Cafofo'"
     );
 
     // Linux GTK
     let linux_app = fs::read_to_string("mobile/linux/runner/my_application.cc").unwrap();
     assert!(
-        linux_app.contains("gtk_header_bar_set_title(header_bar, \"Mocambo\");"),
-        "my_application.cc deve definir header bar como Mocambo"
+        linux_app.contains("gtk_header_bar_set_title(header_bar, \"Cafofo\");"),
+        "my_application.cc deve definir header bar como Cafofo"
     );
     assert!(
-        linux_app.contains("gtk_window_set_title(window, \"Mocambo\");"),
-        "my_application.cc deve definir window title como Mocambo"
+        linux_app.contains("gtk_window_set_title(window, \"Cafofo\");"),
+        "my_application.cc deve definir window title como Cafofo"
     );
 
     // Windows
     let win_rc = fs::read_to_string("mobile/windows/runner/Runner.rc").unwrap();
-    assert!(win_rc.contains("\"ProductName\", \"Mocambo\""));
+    assert!(win_rc.contains("\"ProductName\", \"Cafofo\""));
     let win_main = fs::read_to_string("mobile/windows/runner/main.cpp").unwrap();
-    assert!(win_main.contains("window.Create(L\"Mocambo\", origin, size)"));
+    assert!(win_main.contains("window.Create(L\"Cafofo\", origin, size)"));
 
     // macOS
     let macos_info = fs::read_to_string("mobile/macos/Runner/Configs/AppInfo.xcconfig").unwrap();
-    assert!(macos_info.contains("PRODUCT_NAME = Mocambo"));
+    assert!(macos_info.contains("PRODUCT_NAME = Cafofo"));
 
     // iOS
     let ios_info = fs::read_to_string("mobile/ios/Runner/Info.plist").unwrap();
-    assert!(ios_info.contains("<string>Mocambo</string>"));
+    assert!(ios_info.contains("<string>Cafofo</string>"));
 
     // Web
     let web_manifest = fs::read_to_string("mobile/web/manifest.json").unwrap();
-    assert!(web_manifest.contains("\"name\": \"Mocambo\""));
+    assert!(web_manifest.contains("\"name\": \"Cafofo\""));
 }
 
 #[test]
@@ -266,8 +266,8 @@ fn test_mobile_source_classification_and_dedup_contract() {
 
     let sync_code = fs::read_to_string("mobile/lib/services/webdav_sync.dart").unwrap();
     assert!(
-        sync_code.contains("X-Mocambo-Source"),
-        "webdav_sync.dart deve enviar header X-Mocambo-Source"
+        sync_code.contains("X-Cafofo-Source"),
+        "webdav_sync.dart deve enviar header X-Cafofo-Source"
     );
     assert!(
         sync_code.contains("dedupFile"),
@@ -292,30 +292,30 @@ fn test_android_namespace_and_kotlin_package_contract() {
 
     let gradle_content = fs::read_to_string(gradle_path).unwrap();
     assert!(
-        gradle_content.contains("namespace = \"in.twolp.mocambo\""),
-        "build.gradle.kts deve declarar namespace = \"in.twolp.mocambo\""
+        gradle_content.contains("namespace = \"in.twolp.cafofo\""),
+        "build.gradle.kts deve declarar namespace = \"in.twolp.cafofo\""
     );
     assert!(
-        gradle_content.contains("applicationId = \"in.twolp.mocambo\""),
-        "build.gradle.kts deve manter applicationId = \"in.twolp.mocambo\""
+        gradle_content.contains("applicationId = \"in.twolp.cafofo\""),
+        "build.gradle.kts deve manter applicationId = \"in.twolp.cafofo\""
     );
 
-    let old_kt = Path::new("mobile/android/app/src/main/kotlin/twolp/in/mocambo/MainActivity.kt");
+    let old_kt = Path::new("mobile/android/app/src/main/kotlin/twolp/in/cafofo/MainActivity.kt");
     assert!(
         !old_kt.exists(),
-        "Caminho invertido twolp/in/mocambo/MainActivity.kt nao deve mais existir"
+        "Caminho invertido twolp/in/cafofo/MainActivity.kt nao deve mais existir"
     );
 
-    let new_kt = Path::new("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MainActivity.kt");
+    let new_kt = Path::new("mobile/android/app/src/main/kotlin/in/twolp/cafofo/MainActivity.kt");
     assert!(
         new_kt.exists(),
-        "Novo caminho canônico in/twolp/mocambo/MainActivity.kt deve existir"
+        "Novo caminho canônico in/twolp/cafofo/MainActivity.kt deve existir"
     );
 
     let kt_content = fs::read_to_string(new_kt).unwrap();
     assert!(
-        kt_content.contains("package `in`.twolp.mocambo"),
-        "MainActivity.kt deve declarar package `in`.twolp.mocambo com crases de escape"
+        kt_content.contains("package `in`.twolp.cafofo"),
+        "MainActivity.kt deve declarar package `in`.twolp.cafofo com crases de escape"
     );
 }
 
@@ -358,20 +358,20 @@ fn test_mobile_config_persistence_and_basic_auth_contract() {
 
     let settings_code = fs::read_to_string("mobile/lib/views/settings_page.dart").unwrap();
     assert!(
-        settings_code.contains("mocambo.lohn.in"),
-        "settings_page.dart deve sugerir https://mocambo.lohn.in"
+        settings_code.contains("cafofo.lohn.in"),
+        "settings_page.dart deve sugerir https://cafofo.lohn.in"
     );
 }
 
 #[test]
 fn test_mobile_runtime_permissions_and_gallery_scan_contract() {
     let main_activity_path =
-        Path::new("mobile/android/app/src/main/kotlin/in/twolp/mocambo/MainActivity.kt");
+        Path::new("mobile/android/app/src/main/kotlin/in/twolp/cafofo/MainActivity.kt");
     assert!(main_activity_path.exists());
     let main_activity_code = fs::read_to_string(main_activity_path).unwrap();
     assert!(
-        main_activity_code.contains("in.twolp.mocambo/permissions"),
-        "MainActivity.kt deve registrar o MethodChannel in.twolp.mocambo/permissions"
+        main_activity_code.contains("in.twolp.cafofo/permissions"),
+        "MainActivity.kt deve registrar o MethodChannel in.twolp.cafofo/permissions"
     );
     assert!(
         main_activity_code.contains("requestStoragePermissions"),

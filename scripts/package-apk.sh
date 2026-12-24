@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MOBILE_DIR="$REPO_ROOT/mobile"
 SITE_DIR="$REPO_ROOT/site"
 BUILD_OUTPUT="$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk"
-FINAL_APK="$SITE_DIR/mocambo.apk"
+FINAL_APK="$SITE_DIR/cafofo.apk"
 
 mkdir -p "$SITE_DIR"
 
@@ -31,7 +31,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "================================================================="
-echo "Mocambo — Empacotamento de APK e Distribuição Patilera"
+echo "Cafofo — Empacotamento de APK e Distribuição Patilera"
 echo "================================================================="
 
 # 0. Obter versão canônica SemVer do CCCP e derivar versionCode estritamente crescente
@@ -169,7 +169,7 @@ else
     mkdir -p "$TMP_BUILD/res/drawable"
     
     # Ícone oficial
-    ICON_SRC="$MOBILE_DIR/fastlane/metadata/android/in.twolp.mocambo/pt-BR/icon.png"
+    ICON_SRC="$MOBILE_DIR/fastlane/metadata/android/in.twolp.cafofo/pt-BR/icon.png"
     if [[ -f "$ICON_SRC" ]]; then
         cp "$ICON_SRC" "$TMP_BUILD/res/drawable/icon.png"
     fi
@@ -178,13 +178,13 @@ else
     cat <<EOF > "$TMP_BUILD/AndroidManifest.xml"
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="in.twolp.mocambo"
+    package="in.twolp.cafofo"
     android:versionCode="$BUILD_NUMBER"
     android:versionName="$APP_VERSION">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Mocambo"
+        android:label="Cafofo"
         android:icon="@drawable/icon"
         android:hasCode="false">
         <activity
@@ -228,7 +228,7 @@ EOF
 import zipfile, os
 with zipfile.ZipFile('$FINAL_APK', 'w', compression=zipfile.ZIP_DEFLATED) as z:
     z.write('$TMP_BUILD/AndroidManifest.xml', 'AndroidManifest.xml')
-    z.writestr('META-INF/MANIFEST.MF', b'Manifest-Version: 1.0\nCreated-By: Mocambo CI\n')
+    z.writestr('META-INF/MANIFEST.MF', b'Manifest-Version: 1.0\nCreated-By: Cafofo CI\n')
     if os.path.exists('$TMP_BUILD/res/drawable/icon.png'):
         z.write('$TMP_BUILD/res/drawable/icon.png', 'res/drawable/icon.png')
 "
@@ -238,7 +238,7 @@ with zipfile.ZipFile('$FINAL_APK', 'w', compression=zipfile.ZIP_DEFLATED) as z:
 fi
 
 # 2. Assinatura do APK com chave oficial in.twolp
-KEYSTORE_PATH="${MOCAMBO_KEYSTORE_PATH:-$HOME/.android/in_twolp_release.keystore}"
+KEYSTORE_PATH="${CAFOFO_KEYSTORE_PATH:-$HOME/.android/in_twolp_release.keystore}"
 if [[ -f "$KEYSTORE_PATH" && -f "$SCRIPT_DIR/sign-release.sh" ]]; then
     if command -v apksigner >/dev/null 2>&1; then
         echo "-> Assinando APK localmente com in_twolp_release.keystore..."
@@ -249,16 +249,16 @@ if [[ -f "$KEYSTORE_PATH" && -f "$SCRIPT_DIR/sign-release.sh" ]]; then
             # #30: só volumes herdados; caminhos são os mesmos do
             # container do runner, passados por ambiente.
             docker run "${DOCKER_RUN_OPTS[@]}" \
-                -e MOCAMBO_KEYSTORE_PATH="$KEYSTORE_PATH" \
-                -e MOCAMBO_KEYSTORE_PROPS="${MOCAMBO_KEYSTORE_PROPS:-$HOME/.android/in_twolp_release.properties}" \
+                -e CAFOFO_KEYSTORE_PATH="$KEYSTORE_PATH" \
+                -e CAFOFO_KEYSTORE_PROPS="${CAFOFO_KEYSTORE_PROPS:-$HOME/.android/in_twolp_release.properties}" \
                 "$DOCKER_IMG" \
                 bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" '$SCRIPT_DIR/sign-release.sh' '$FINAL_APK'" || true
         else
             docker run "${DOCKER_RUN_OPTS[@]}" \
                 -v "$HOME/.android:/root/.android:ro" \
-                -v "$SCRIPT_DIR:/mocambo-scripts" \
+                -v "$SCRIPT_DIR:/cafofo-scripts" \
                 "$DOCKER_IMG" \
-                bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" /mocambo-scripts/sign-release.sh '$FINAL_APK'" || true
+                bash -c "PATH=\"/opt/android-sdk/build-tools/34.0.0:\$PATH\" /cafofo-scripts/sign-release.sh '$FINAL_APK'" || true
         fi
     fi
 else
@@ -301,17 +301,17 @@ if [[ "$DO_SYNC_PRATILERA" == "true" ]]; then
         PRATILERA_SITE="$BANCA_DIR/site/pratilera"
         if [[ -d "$PRATILERA_SITE" && -f "$FINAL_APK" ]]; then
             echo "-> Sincronizando APK com a Pratilera ($PRATILERA_SITE)..."
-            cp "$FINAL_APK" "$PRATILERA_SITE/mocambo.apk"
+            cp "$FINAL_APK" "$PRATILERA_SITE/cafofo.apk"
             
             # Copiar ícone e metadados Fastlane
-            mkdir -p "$PRATILERA_SITE/icons" "$PRATILERA_SITE/in.twolp.mocambo/pt-BR" "$PRATILERA_SITE/in.twolp.mocambo/en-US"
-            FASTLANE_SRC="$MOBILE_DIR/fastlane/metadata/android/in.twolp.mocambo"
+            mkdir -p "$PRATILERA_SITE/icons" "$PRATILERA_SITE/in.twolp.cafofo/pt-BR" "$PRATILERA_SITE/in.twolp.cafofo/en-US"
+            FASTLANE_SRC="$MOBILE_DIR/fastlane/metadata/android/in.twolp.cafofo"
             if [[ -d "$FASTLANE_SRC" ]]; then
-                cp "$FASTLANE_SRC/pt-BR/icon.png" "$PRATILERA_SITE/icons/in.twolp.mocambo.png"
-                cp "$FASTLANE_SRC/pt-BR/"*.txt "$PRATILERA_SITE/in.twolp.mocambo/pt-BR/" 2>/dev/null || true
-                cp "$FASTLANE_SRC/pt-BR/icon.png" "$PRATILERA_SITE/in.twolp.mocambo/pt-BR/icon.png"
-                cp "$FASTLANE_SRC/en-US/"*.txt "$PRATILERA_SITE/in.twolp.mocambo/en-US/" 2>/dev/null || true
-                cp "$FASTLANE_SRC/en-US/icon.png" "$PRATILERA_SITE/in.twolp.mocambo/en-US/icon.png"
+                cp "$FASTLANE_SRC/pt-BR/icon.png" "$PRATILERA_SITE/icons/in.twolp.cafofo.png"
+                cp "$FASTLANE_SRC/pt-BR/"*.txt "$PRATILERA_SITE/in.twolp.cafofo/pt-BR/" 2>/dev/null || true
+                cp "$FASTLANE_SRC/pt-BR/icon.png" "$PRATILERA_SITE/in.twolp.cafofo/pt-BR/icon.png"
+                cp "$FASTLANE_SRC/en-US/"*.txt "$PRATILERA_SITE/in.twolp.cafofo/en-US/" 2>/dev/null || true
+                cp "$FASTLANE_SRC/en-US/icon.png" "$PRATILERA_SITE/in.twolp.cafofo/en-US/icon.png"
             fi
 
             GERADOR="$BANCA_DIR/scripts/gerar-pratilera.py"
@@ -319,7 +319,7 @@ if [[ "$DO_SYNC_PRATILERA" == "true" ]]; then
                 echo "-> Executando regeneração do catálogo F-Droid da Pratilera..."
                 python3 "$GERADOR" || echo "Aviso: gerar-pratilera executado com avisos."
             fi
-            echo "✓ Patilera sincronizada com sucesso para o Mocambo."
+            echo "✓ Patilera sincronizada com sucesso para o Cafofo."
         fi
     fi
 fi
@@ -330,10 +330,10 @@ if [[ "$IS_REAL_BUILD" != "true" ]]; then
 elif command -v npx >/dev/null 2>&1 && [ -f "$FINAL_APK" ]; then
     if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || npx wrangler whoami >/dev/null 2>&1; then
         echo "-> Enviando $FINAL_APK para o bucket twolp-bucket (bucket.2lp.in)..."
-        npx wrangler r2 object put "twolp-bucket/mocambo.apk" \
+        npx wrangler r2 object put "twolp-bucket/cafofo.apk" \
             --file="$FINAL_APK" \
             --content-type="application/vnd.android.package-archive" \
-            --remote || echo "Aviso: Upload de mocambo.apk para twolp-bucket falhou ou foi abortado."
+            --remote || echo "Aviso: Upload de cafofo.apk para twolp-bucket falhou ou foi abortado."
     fi
 fi
 

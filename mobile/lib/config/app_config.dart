@@ -40,10 +40,10 @@ class AppConfig {
   static Future<String> defaultConfigFile() async {
     // 1. Diretórios de dados internos do aplicativo no Android
     for (final base in [
-      '/data/user/0/in.twolp.mocambo/app_flutter',
-      '/data/user/0/in.twolp.mocambo/files',
-      '/data/data/in.twolp.mocambo/app_flutter',
-      '/data/data/in.twolp.mocambo/files',
+      '/data/user/0/in.twolp.cafofo/app_flutter',
+      '/data/user/0/in.twolp.cafofo/files',
+      '/data/data/in.twolp.cafofo/app_flutter',
+      '/data/data/in.twolp.cafofo/files',
     ]) {
       final dir = Directory(base);
       if (dir.existsSync()) {
@@ -55,12 +55,12 @@ class AppConfig {
     final home =
         Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
     if (home != null && home.isNotEmpty) {
-      final configDir = Directory('$home/.config/mocambo');
+      final configDir = Directory('$home/.config/cafofo');
       try {
         if (!configDir.existsSync()) {
           configDir.createSync(recursive: true);
         }
-        return '$home/.config/mocambo/config.json';
+        return '$home/.config/cafofo/config.json';
       } catch (_) {}
     }
 

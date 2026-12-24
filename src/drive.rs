@@ -4,7 +4,7 @@
 //! tombstone resolvidos no servidor (#60/#67).
 //!
 //! Sem dependência de FUSE e sem amarra com app nenhum: o binário
-//! `mocambo-fuse` monta isto no Linux; qualquer cliente desktop pode
+//! `cafofo-fuse` monta isto no Linux; qualquer cliente desktop pode
 //! reusar o mesmo motor. Todas as operações são síncronas (callbacks
 //! de sistema de arquivos são síncronos) e serializadas por um mutex
 //! — correção primeiro, paralelismo depois.
@@ -423,7 +423,7 @@ impl<R: Remote> DriveCore<R> {
         if let Some(parent) = cache.parent() {
             std::fs::create_dir_all(parent).map_err(|e| DriveError::Io(e.to_string()))?;
         }
-        let tmp = cache.with_extension("mocambo-tmp");
+        let tmp = cache.with_extension("cafofo-tmp");
         std::fs::write(&tmp, bytes).map_err(|e| DriveError::Io(e.to_string()))?;
         std::fs::rename(&tmp, &cache).map_err(|e| DriveError::Io(e.to_string()))
     }
@@ -988,11 +988,11 @@ impl Remote for HttpRemote {
         self.runtime.as_ref().unwrap().block_on(async {
             let mut req = self
                 .request(reqwest::Method::PUT, url)
-                .header("x-mocambo-declared-mtime", declared_mtime.to_string())
-                .header("x-mocambo-device-id", &self.device_id)
+                .header("x-cafofo-declared-mtime", declared_mtime.to_string())
+                .header("x-cafofo-device-id", &self.device_id)
                 .body(body);
             if let Some(base) = &base {
-                req = req.header("x-mocambo-base-sha256", base);
+                req = req.header("x-cafofo-base-sha256", base);
             }
             let res = req.send().await.map_err(|e| e.to_string())?;
             let status = res.status();

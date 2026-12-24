@@ -13,9 +13,9 @@ fn test_banca_catalog_manifest_schema() {
     let json: serde_json::Value =
         serde_json::from_str(&content).expect("JSON inválido em banca-project.json");
 
-    assert_eq!(json["name"], "mocambo");
+    assert_eq!(json["name"], "cafofo");
     assert_eq!(json["forge"], "git.2lp.in");
-    assert_eq!(json["slug"], "lumen/mocambo");
+    assert_eq!(json["slug"], "lumen/cafofo");
     assert_eq!(json["category"], "apps");
     assert!(json["topics"].is_array());
     let topics = json["topics"].as_array().unwrap();
@@ -26,10 +26,10 @@ fn test_banca_catalog_manifest_schema() {
 
 #[test]
 fn test_fastlane_metadata_structure() {
-    let base_fastlane = Path::new("mobile/fastlane/metadata/android/in.twolp.mocambo");
+    let base_fastlane = Path::new("mobile/fastlane/metadata/android/in.twolp.cafofo");
     assert!(
         base_fastlane.exists(),
-        "Estrutura Fastlane in.twolp.mocambo deve existir"
+        "Estrutura Fastlane in.twolp.cafofo deve existir"
     );
 
     for locale in &["pt-BR", "en-US"] {
@@ -143,7 +143,7 @@ fn test_apk_flutter_and_r2_contract() {
         "assinatura não deve bind-montar $SCRIPT_DIR em /scripts (#30)"
     );
     assert!(
-        script_content.contains("MOCAMBO_KEYSTORE_PROPS"),
+        script_content.contains("CAFOFO_KEYSTORE_PROPS"),
         "assinatura em DooD deve passar caminhos da keystore por ambiente (#30)"
     );
     assert!(
@@ -262,12 +262,12 @@ fn test_ci_deploy_apk_job_contract() {
         "build-apk deve subir o APK como artefato do Actions"
     );
     assert!(
-        deploy_apk_block.contains("mocambo-apk-${{ steps.meta.outputs.version }}"),
+        deploy_apk_block.contains("cafofo-apk-${{ steps.meta.outputs.version }}"),
         "build-apk deve nomear o artefato do APK pela versão canônica"
     );
     assert!(
-        deploy_apk_block.contains("site/mocambo.apk"),
-        "build-apk deve preservar o caminho canônico site/mocambo.apk do APK gerado"
+        deploy_apk_block.contains("site/cafofo.apk"),
+        "build-apk deve preservar o caminho canônico site/cafofo.apk do APK gerado"
     );
     assert!(
         !deploy_apk_block.contains("cccp package upload"),
@@ -280,7 +280,7 @@ fn test_ci_deploy_apk_job_contract() {
 
     // Requisito 3: Ausência de deploy direto legado (R2 / trigger-pratilera)
     assert!(
-        !workflow.contains("twolp-bucket/mocambo.apk"),
+        !workflow.contains("twolp-bucket/cafofo.apk"),
         "ci.yml não deve fazer upload direto para R2 (CD centralizada no Kombinat)"
     );
     assert!(

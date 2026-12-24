@@ -76,7 +76,7 @@ Teste unitário sozinho **não** prova este contrato (critério
 fixado pela Lumen em 2026-12-21, lição do #62). A prova é o
 harness ponta-a-ponta `scripts/e2e-sync-local.sh`:
 
-1. sobe o servidor Mocambo real, local, com espaço vazio;
+1. sobe o servidor Cafofo real, local, com espaço vazio;
 2. roda o teste de integração do app
    (`mobile/test/sync_e2e_test.dart`) com scanner, fila e sync
    reais falando HTTP com esse servidor;

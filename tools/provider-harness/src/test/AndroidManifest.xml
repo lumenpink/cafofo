@@ -4,7 +4,7 @@
   ProviderHarnessTest. Replica o mínimo fiel da declaração do
   app (mobile/android/app/src/main/AndroidManifest.xml): mesmo
   pacote, mesmo provider, mesma authority
-  (in.twolp.mocambo.documents), mesma permissão de guarda e o
+  (in.twolp.cafofo.documents), mesma permissão de guarda e o
   intent-filter de DOCUMENTS_PROVIDER. Nada de Activity nem de
   applicationName do Flutter: aqui quem sobe é só o provider,
   direto.
@@ -22,14 +22,14 @@
   declaração), não como caminho de resolução.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="in.twolp.mocambo">
+    package="in.twolp.cafofo">
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <application android:label="Mocambo">
+    <application android:label="Cafofo">
         <provider
-            android:name="in.twolp.mocambo.MocamboDocumentsProvider"
-            android:authorities="in.twolp.mocambo.documents"
+            android:name="in.twolp.cafofo.CafofoDocumentsProvider"
+            android:authorities="in.twolp.cafofo.documents"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

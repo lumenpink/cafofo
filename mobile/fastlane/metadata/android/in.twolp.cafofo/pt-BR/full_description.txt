@@ -1,0 +1,1 @@
+Cliente mobile oficial do Cafofo com sincronização WebDAV contínua, galeria de fotos com miniaturas e busca semântica via inteligência artificial.

@@ -1,4 +1,4 @@
-package in.twolp.mocambo;
+package in.twolp.cafofo;
 
 /** Stub mínimo do R gerado, só o que o provedor referencia. */
 public final class R {

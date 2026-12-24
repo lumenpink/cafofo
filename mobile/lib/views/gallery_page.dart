@@ -63,7 +63,7 @@ class _GalleryPageState extends State<GalleryPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mocambo Timeline'),
+        title: const Text('Cafofo Timeline'),
         actions: [
           if (widget.onRefresh != null)
             IconButton(
@@ -113,7 +113,7 @@ class _GalleryPageState extends State<GalleryPage> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Mocambo Vault não configurado',
+                          'Cafofo Vault não configurado',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -124,7 +124,7 @@ class _GalleryPageState extends State<GalleryPage> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Conecte-se ao seu servidor soberano (ex.: mocambo.lohn.in) para sincronização automática da galeria e integração com o Zotero.',
+                    'Conecte-se ao seu servidor soberano (ex.: cafofo.lohn.in) para sincronização automática da galeria e integração com o Zotero.',
                     style: TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 10),

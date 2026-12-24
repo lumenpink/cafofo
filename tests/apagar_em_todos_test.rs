@@ -1,7 +1,7 @@
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::sync::{plan_sync, ManifestEntry, OfflineQueue, PendingChange, PendingOp, SyncAction};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::sync::{plan_sync, ManifestEntry, OfflineQueue, PendingChange, PendingOp, SyncAction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
@@ -57,7 +57,7 @@ async fn apagar_em_todos_com_tombstone_e_anti_ressurreicao() {
     // Sobe pelo sync e favorita (favorito não protege dela mesma).
     let res = client
         .put(format!("{}/api/sync/files/{}", base, path))
-        .header("x-mocambo-declared-mtime", "1000")
+        .header("x-cafofo-declared-mtime", "1000")
         .body(bytes.to_vec())
         .send()
         .await
@@ -144,8 +144,8 @@ async fn apagar_em_todos_com_tombstone_e_anti_ressurreicao() {
     // Tablet offline volta e tenta ressuscitar com edição antiga: 410.
     let res = client
         .put(format!("{}/api/sync/files/{}", base, path))
-        .header("x-mocambo-declared-mtime", "1000")
-        .header("x-mocambo-base-sha256", &hash)
+        .header("x-cafofo-declared-mtime", "1000")
+        .header("x-cafofo-base-sha256", &hash)
         .body(bytes.to_vec())
         .send()
         .await
@@ -205,7 +205,7 @@ async fn apagar_em_todos_com_tombstone_e_anti_ressurreicao() {
     let future = (v["tombstones"][0]["deleted_at"].as_i64().unwrap() + 60_000).to_string();
     let res = client
         .put(format!("{}/api/sync/files/{}", base, path))
-        .header("x-mocambo-declared-mtime", future)
+        .header("x-cafofo-declared-mtime", future)
         .body(b"foto nova com o mesmo nome".to_vec())
         .send()
         .await

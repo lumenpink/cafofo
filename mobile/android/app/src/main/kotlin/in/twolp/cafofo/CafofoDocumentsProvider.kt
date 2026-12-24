@@ -1,4 +1,4 @@
-package `in`.twolp.mocambo
+package `in`.twolp.cafofo
 
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Mocambo no app de arquivos e no seletor padrão do Android
+ * Cafofo no app de arquivos e no seletor padrão do Android
  * (ADR-006 decisão 5, #62): pasta fixada com cache integral,
  * resto sob demanda, mesma regra de conflito (#60) e tombstone
  * (#67) dos outros clientes.
@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * refresh é assíncrono, fora do caminho da consulta — contrato
  * em docs/dev/documents-provider.md (#98).
  */
-class MocamboDocumentsProvider : DocumentsProvider() {
+class CafofoDocumentsProvider : DocumentsProvider() {
 
     private data class RemoteFile(
         val path: String,
@@ -57,9 +57,9 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     )
 
     companion object {
-        const val AUTHORITY = "in.twolp.mocambo.documents"
-        private const val ROOT_ID = "mocambo"
-        private const val ROOT_DOC_ID = "mocambo-root"
+        const val AUTHORITY = "in.twolp.cafofo.documents"
+        private const val ROOT_ID = "cafofo"
+        private const val ROOT_DOC_ID = "cafofo-root"
 
         // App e provedor são o mesmo dispositivo: mesmo device_id
         // que o cliente Dart já usa por padrão.
@@ -119,7 +119,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
 
     override fun onCreate(): Boolean {
         loadState()
-        handlerThread = HandlerThread("mocambo-documents").apply { start() }
+        handlerThread = HandlerThread("cafofo-documents").apply { start() }
         handler = Handler(handlerThread!!.looper)
         // Aquece o snapshot em segundo plano; quem consultar
         // recebe o que já existe, sem esperar rede (#98).
@@ -130,7 +130,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
     // ---------- estado local ----------
 
     private fun stateDir(): File {
-        val dir = File(context!!.filesDir, "mocambo-documents")
+        val dir = File(context!!.filesDir, "cafofo-documents")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
@@ -406,7 +406,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
             if (status !in 200..299) return false
             val target = cacheFile(path)
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, target.name + ".mocambo-tmp")
+            val tmp = File(target.parentFile, target.name + ".cafofo-tmp")
             tmp.writeBytes(bytes)
             tmp.renameTo(target)
             true
@@ -448,10 +448,10 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         }
         val base = files.firstOrNull { it.path == path }?.sha256
         val headers = mutableMapOf(
-            "x-mocambo-declared-mtime" to System.currentTimeMillis().toString(),
-            "x-mocambo-device-id" to DEVICE_ID
+            "x-cafofo-declared-mtime" to System.currentTimeMillis().toString(),
+            "x-cafofo-device-id" to DEVICE_ID
         )
-        if (!base.isNullOrEmpty()) headers["x-mocambo-base-sha256"] = base
+        if (!base.isNullOrEmpty()) headers["x-cafofo-base-sha256"] = base
         return try {
             val (status, _) = http(
                 config, "PUT",
@@ -525,7 +525,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         val row = cursor.newRow()
         if (path == ROOT_DOC_ID) {
             row.add(DocumentsContract.Document.COLUMN_DOCUMENT_ID, ROOT_DOC_ID)
-            row.add(DocumentsContract.Document.COLUMN_DISPLAY_NAME, "Mocambo")
+            row.add(DocumentsContract.Document.COLUMN_DISPLAY_NAME, "Cafofo")
             row.add(
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
                 DocumentsContract.Document.MIME_TYPE_DIR
@@ -591,15 +591,15 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         val row = cursor.newRow()
         row.add(DocumentsContract.Root.COLUMN_ROOT_ID, ROOT_ID)
         row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ROOT_DOC_ID)
-        row.add(DocumentsContract.Root.COLUMN_TITLE, "Mocambo")
+        row.add(DocumentsContract.Root.COLUMN_TITLE, "Cafofo")
         row.add(
             DocumentsContract.Root.COLUMN_SUMMARY,
             when {
-                !configured -> "Configure o servidor no app Mocambo"
+                !configured -> "Configure o servidor no app Cafofo"
                 // Falha de refresh é estado visível (#98): o resumo
                 // da raiz nomeia o problema, nunca silêncio.
                 error != null -> "Sem conexão com o servidor: $error"
-                else -> "Depósito Mocambo"
+                else -> "Depósito Cafofo"
             }
         )
         row.add(
@@ -667,7 +667,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         if (!cached.exists() && !truncating) {
             // Sob demanda: baixa na abertura e fica em cache.
             val config = serverConfig()
-                ?: throw FileNotFoundException("Mocambo não configurado no app")
+                ?: throw FileNotFoundException("Cafofo não configurado no app")
             if (!downloadToCache(config, documentId)) {
                 throw FileNotFoundException(
                     "sem cache local e sem rede: $documentId"
@@ -795,7 +795,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         // Apagar no seletor é apagar em todos os dispositivos
         // (tombstone #67): o seletor mostra o depósito.
         val config = serverConfig()
-            ?: throw IllegalStateException("Mocambo não configurado no app")
+            ?: throw IllegalStateException("Cafofo não configurado no app")
         val (status, _) = try {
             http(
                 config, "DELETE",
@@ -836,7 +836,7 @@ class MocamboDocumentsProvider : DocumentsProvider() {
         val cached = cacheFile(documentId)
         if (!cached.exists()) {
             val config = serverConfig()
-                ?: throw IllegalStateException("Mocambo não configurado no app")
+                ?: throw IllegalStateException("Cafofo não configurado no app")
             if (!downloadToCache(config, documentId)) {
                 throw IllegalStateException("sem cache local e sem rede")
             }

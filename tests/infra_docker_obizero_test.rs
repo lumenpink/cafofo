@@ -33,13 +33,13 @@ fn test_deploy_compose_specifications() {
     let compose_path = Path::new("deploy/compose.yml");
     assert!(
         compose_path.exists(),
-        "deploy/compose.yml deve existir no repositório Mocambo"
+        "deploy/compose.yml deve existir no repositório Cafofo"
     );
 
     let content = fs::read_to_string(compose_path).unwrap();
     assert!(
-        content.contains("mocambo:"),
-        "compose.yml deve conter o serviço mocambo"
+        content.contains("cafofo:"),
+        "compose.yml deve conter o serviço cafofo"
     );
     assert!(
         content.contains("infra_net"),
@@ -69,15 +69,15 @@ fn test_caddyfile_reverse_proxy_and_vpn_routing() {
     }
     assert!(
         content.contains("import vpn_only"),
-        "Caddyfile deve conter restrição de acesso import vpn_only para o Mocambo"
+        "Caddyfile deve conter restrição de acesso import vpn_only para o Cafofo"
     );
     assert!(
         content.contains("/s/*"),
         "Caddyfile deve conter rota pública /s/* para links de compartilhamento"
     );
     assert!(
-        content.contains("reverse_proxy mocambo:8080"),
-        "Caddyfile deve direcionar as requisições para o backend mocambo:8080"
+        content.contains("reverse_proxy cafofo:8080"),
+        "Caddyfile deve direcionar as requisições para o backend cafofo:8080"
     );
 }
 
@@ -110,7 +110,7 @@ fn test_ci_cd_docker_build_and_obizero_deploy() {
     );
     // Deploy direto via SSH segue proibido (CD gerenciado pelo Kombinat)
     assert!(
-        !ci_content.contains("cd ~/stacks/mocambo"),
+        !ci_content.contains("cd ~/stacks/cafofo"),
         "Workflow ci.yml não deve executar deploy direto via SSH no obizero"
     );
     let delivery_path = Path::new(".gost/delivery.toml");

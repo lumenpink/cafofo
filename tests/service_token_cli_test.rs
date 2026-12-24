@@ -2,12 +2,12 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 fn run_cli(temp: &TempDir, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mocambo"))
+    Command::new(env!("CARGO_BIN_EXE_cafofo"))
         .args(args)
-        .env("MOCAMBO_DATA_DIR", temp.path().join("storage"))
-        .env("MOCAMBO_DB_PATH", temp.path().join("mocambo.db"))
+        .env("CAFOFO_DATA_DIR", temp.path().join("storage"))
+        .env("CAFOFO_DB_PATH", temp.path().join("cafofo.db"))
         .output()
-        .expect("binário do mocambo deve executar")
+        .expect("binário do cafofo deve executar")
 }
 
 #[test]

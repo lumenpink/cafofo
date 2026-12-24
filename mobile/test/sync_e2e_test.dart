@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mocambo_mobile/config/app_config.dart';
-import 'package:mocambo_mobile/models/media_item.dart';
-import 'package:mocambo_mobile/services/api_client.dart';
-import 'package:mocambo_mobile/services/media_scanner.dart';
-import 'package:mocambo_mobile/services/webdav_sync.dart';
+import 'package:cafofo_mobile/config/app_config.dart';
+import 'package:cafofo_mobile/models/media_item.dart';
+import 'package:cafofo_mobile/services/api_client.dart';
+import 'package:cafofo_mobile/services/media_scanner.dart';
+import 'package:cafofo_mobile/services/webdav_sync.dart';
 
 /// Prova ponta-a-ponta do #97: scanner, fila e sync REAIS do app
-/// falando HTTP com um servidor Mocambo de verdade (instância
-/// local com o espaço vazio). Sem `MOCAMBO_E2E_BASE_URL` o teste
+/// falando HTTP com um servidor Cafofo de verdade (instância
+/// local com o espaço vazio). Sem `CAFOFO_E2E_BASE_URL` o teste
 /// se declara pulado — quem roda a prova é o harness
 /// `scripts/e2e-sync-local.sh`, que sobe o servidor antes.
 ///
@@ -19,7 +19,7 @@ import 'package:mocambo_mobile/services/webdav_sync.dart';
 /// com os itens pousados no servidor e conferidos por listagem e
 /// por hash. Teste unitário sozinho não fecha o #97.
 void main() {
-  final baseUrl = Platform.environment['MOCAMBO_E2E_BASE_URL'] ?? '';
+  final baseUrl = Platform.environment['CAFOFO_E2E_BASE_URL'] ?? '';
   final enabled = baseUrl.isNotEmpty;
 
   test(
@@ -32,7 +32,7 @@ void main() {
 
       // Massa: três arquivos num diretório "Download" temporário,
       // com mtime em 2026-12-19 (a foto de ontem do relato).
-      final dir = await Directory.systemTemp.createTemp('mocambo-e2e-media');
+      final dir = await Directory.systemTemp.createTemp('cafofo-e2e-media');
       addTearDown(() => dir.delete(recursive: true));
       final stamp = DateTime(2026, 12, 19, 15, 30);
       final names = ['foto-ontem.jpg', 'print.png', 'clip.mp4'];
@@ -83,7 +83,7 @@ void main() {
     },
     skip: enabled
         ? false
-        : 'defina MOCAMBO_E2E_BASE_URL — rode scripts/e2e-sync-local.sh',
+        : 'defina CAFOFO_E2E_BASE_URL — rode scripts/e2e-sync-local.sh',
     timeout: const Timeout(Duration(minutes: 3)),
   );
 }

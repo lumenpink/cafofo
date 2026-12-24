@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Prova ponta-a-ponta dos tokens de serviço pós-#125: a crate
 # cara-cracha (módulo tokens) como implementação, sobre o
-# servidor Mocambo real (contrato em
+# servidor Cafofo real (contrato em
 # docs/dev/tokens-de-servico-web.md).
 #
-# Sobe o servidor com MOCAMBO_REQUIRE_AUTH=1 e a identidade
+# Sobe o servidor com CAFOFO_REQUIRE_AUTH=1 e a identidade
 # humana simulada como em produção: o cabeçalho Remote-User
 # chega a partir do loopback, que a configuração padrão já
 # trata como proxy confiável — é assim que esta bancada simula
@@ -24,7 +24,7 @@
 #      e o criado pela CLI; a CLI lista o criado na web (loja
 #      única nos dois sentidos);
 #   5. GET /api/service-tokens/catalog responde o catálogo do
-#      Mocambo e os ids conferem com os escopos da criação;
+#      Cafofo e os ids conferem com os escopos da criação;
 #   6. revogar o token novo pela API: o uso seguinte é 401;
 #      revogar o da CLI pela CLI: idem (conferido após restart);
 #   7. rotas de gestão com identidade de token de serviço são
@@ -42,7 +42,7 @@ export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 TMPDIR="${TMPDIR:-$HOME/workspace/tmp-build}"
 mkdir -p "$TMPDIR"
 WORK="$(mktemp -d "$TMPDIR/e2e-tokens-XXXXXX")"
-PORT="${MOCAMBO_E2E_PORT:-18797}"
+PORT="${CAFOFO_E2E_PORT:-18797}"
 BASE="http://127.0.0.1:$PORT"
 SERVER_PID=""
 USER_HDR="Remote-User: lumen"
@@ -67,9 +67,9 @@ json_get() {
 }
 
 start_server() {
-    MOCAMBO_BIND_ADDR="127.0.0.1:$PORT" \
-    MOCAMBO_REQUIRE_AUTH=1 \
-        ./target/debug/mocambo > "$WORK/server.log" 2>&1 &
+    CAFOFO_BIND_ADDR="127.0.0.1:$PORT" \
+    CAFOFO_REQUIRE_AUTH=1 \
+        ./target/debug/cafofo > "$WORK/server.log" 2>&1 &
     SERVER_PID=$!
     for i in $(seq 1 30); do
         if curl -s "$BASE/health" > /dev/null 2>&1; then return 0; fi
@@ -84,16 +84,16 @@ stop_server() {
     SERVER_PID=""
 }
 
-export MOCAMBO_DATA_DIR="$WORK/data"
-export MOCAMBO_DB_PATH="$WORK/db.sqlite"
-mkdir -p "$MOCAMBO_DATA_DIR"
+export CAFOFO_DATA_DIR="$WORK/data"
+export CAFOFO_DB_PATH="$WORK/db.sqlite"
+mkdir -p "$CAFOFO_DATA_DIR"
 
 echo "== build do servidor =="
-cargo build --bin mocambo 2>&1 | tail -1
+cargo build --bin cafofo 2>&1 | tail -1
 
 echo "== 1. semeando um token LEGADO direto na tabela do #49/#110 =="
-LEGACY_TOKEN="moca_svc_legado0123456789abcdef0123456789abcdef0123456789abcd"
-python3 - "$MOCAMBO_DB_PATH" "$LEGACY_TOKEN" <<'PYEOF'
+LEGACY_TOKEN="cafo_svc_legado0123456789abcdef0123456789abcdef0123456789abcd"
+python3 - "$CAFOFO_DB_PATH" "$LEGACY_TOKEN" <<'PYEOF'
 import hashlib, sqlite3, sys, time
 db_path, claro = sys.argv[1], sys.argv[2]
 agora = int(time.time())
@@ -134,7 +134,7 @@ echo "$LIST" | grep -q '"leitoras"' || fail "listagem sem o grupo do legado (res
 echo "   legado migrado autentica (PUT $PUT_CODE) e lista com o grupo"
 
 echo "== token semeado pela CLI (loja da crate, mesmo arquivo) =="
-SEED_JSON="$(./target/debug/mocambo create-service-token --user lumen --name semente-cli --scope rw)"
+SEED_JSON="$(./target/debug/cafofo create-service-token --user lumen --name semente-cli --scope rw)"
 SEED_TOKEN="$(json_get "$SEED_JSON" "d['token']")"
 SEED_ID="$(json_get "$SEED_JSON" "d['id']")"
 [ -n "$SEED_TOKEN" ] || fail "CLI não devolveu o token semente"
@@ -148,7 +148,7 @@ CREATE_CODE="$(curl -s -X POST "$BASE/api/service-tokens" \
 [ "$CREATE_CODE" = "201" ] || fail "criação web devolveu HTTP $CREATE_CODE: $(cat "$WORK/created.json")"
 WEB_TOKEN="$(json_get "$(cat "$WORK/created.json")" "d['token']")"
 WEB_ID="$(json_get "$(cat "$WORK/created.json")" "d['id']")"
-case "$WEB_TOKEN" in moca_svc_*) ;; *) fail "token web fora do formato: $WEB_TOKEN";; esac
+case "$WEB_TOKEN" in cafo_svc_*) ;; *) fail "token web fora do formato: $WEB_TOKEN";; esac
 echo "   token web criado (id $WEB_ID)"
 
 echo "== 8. a página de tokens é a da crate, com aviso de exibição única =="
@@ -159,7 +159,7 @@ echo "$PAGE" | grep -q 'value="rw"' || fail "página sem os escopos do catálogo
 
 echo "== 5. o catálogo responde e confere com os escopos reais =="
 CATALOG="$(curl -s "$BASE/api/service-tokens/catalog" -H "$USER_HDR")"
-echo "$CATALOG" | grep -q '"service":"mocambo"' || fail "catálogo sem o serviço mocambo"
+echo "$CATALOG" | grep -q '"service":"cafofo"' || fail "catálogo sem o serviço cafofo"
 echo "$CATALOG" | grep -q '"id":"read"' || fail "catálogo sem o escopo read"
 echo "$CATALOG" | grep -q '"id":"rw"' || fail "catálogo sem o escopo rw"
 echo "$CATALOG" | grep -q '"risco":"escrita"' || fail "catálogo sem o risco do rw"
@@ -213,13 +213,13 @@ echo "== encerrando pra conferir a volta da loja única e revogar pela CLI =="
 stop_server
 
 echo "== 4. a CLI lista o token criado na web e o legado =="
-CLI_LIST="$(./target/debug/mocambo list-service-tokens --user lumen)"
+CLI_LIST="$(./target/debug/cafofo list-service-tokens --user lumen)"
 echo "$CLI_LIST" | grep -q '"web-rw"' || fail "CLI não lista o token criado na web"
 echo "$CLI_LIST" | grep -q '"legado"' || fail "CLI não lista o token legado migrado"
 echo "$CLI_LIST" | grep -q "$WEB_TOKEN" && fail "CLI vazou o token em claro na listagem"
 
 echo "== 6b. revogar o token da CLI pela CLI =="
-./target/debug/mocambo revoke-service-token --user lumen --id "$SEED_ID" > /dev/null \
+./target/debug/cafofo revoke-service-token --user lumen --id "$SEED_ID" > /dev/null \
     || fail "CLI não revogou o token semente"
 
 echo "== restart: revogado pela CLI é 401 e o legado segue válido =="

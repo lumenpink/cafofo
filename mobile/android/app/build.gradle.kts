@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "in.twolp.mocambo"
+    namespace = "in.twolp.cafofo"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "in.twolp.mocambo"
+        applicationId = "in.twolp.cafofo"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -56,7 +56,7 @@ android {
             // completa (keystore presente — build em casa). Sem ela
             // (CI do GitHub), o APK sai com a assinatura descartável
             // `debug` embutida do AGP: quem assina de release é o
-            // Kombinat na delivery (mocambo#103, kombinat#75). A
+            // Kombinat na delivery (cafofo#103, kombinat#75). A
             // keystore da fábrica nunca sai de casa.
             signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
                 signingConfigs.getByName("release")

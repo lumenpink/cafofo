@@ -1,9 +1,9 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::{Database, SharePermission};
-use mocambo::service_tokens::{ServiceTokenScope, SERVICE_TOKEN_PREFIX};
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::{Database, SharePermission};
+use cafofo::service_tokens::{ServiceTokenScope, SERVICE_TOKEN_PREFIX};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -68,7 +68,7 @@ async fn fixture() -> Fixture {
         .create_service_token("blau", "blau-leitura", ServiceTokenScope::Read, &[], None)
         .unwrap();
 
-    let blau_content = "documento azul da blau sobre o mocambo";
+    let blau_content = "documento azul da blau sobre o cafofo";
     let blau_hash = seed_file(
         &config,
         &db,
@@ -155,7 +155,7 @@ async fn test_create_and_verify_service_token() {
     assert_eq!(verified.scope, ServiceTokenScope::Read);
     assert_eq!(verified.groups, vec!["leitoras".to_string()]);
 
-    assert!(db.verify_service_token("moca_svc_inexistente").is_none());
+    assert!(db.verify_service_token("cafo_svc_inexistente").is_none());
     assert!(db.verify_service_token("outro-formato").is_none());
 
     let listed = db.list_service_tokens("blau").unwrap();
@@ -237,7 +237,7 @@ async fn test_legacy_tokens_migrate_on_init() {
     // nelas. Ao abrir com o código novo, os tokens passam a viver
     // na loja da crate e seguem válidos — mesmo valor, escopo e
     // grupos — e a abertura seguinte não duplica nada.
-    use mocambo::service_tokens::hash_token;
+    use cafofo::service_tokens::hash_token;
 
     let temp = TempDir::new().unwrap();
     let config = Config::new_for_test(temp.path());
@@ -246,8 +246,8 @@ async fn test_legacy_tokens_migrate_on_init() {
         .unwrap()
         .as_secs() as i64;
 
-    let legado_claro = "moca_svc_tokenlegado0123456789abcdef0123456789abcdef01234567";
-    let revogado_claro = "moca_svc_tokenrevogado0123456789abcdef0123456789abcdef012345";
+    let legado_claro = "cafo_svc_tokenlegado0123456789abcdef0123456789abcdef01234567";
+    let revogado_claro = "cafo_svc_tokenrevogado0123456789abcdef0123456789abcdef012345";
     {
         let conn = rusqlite::Connection::open(&config.db_path).unwrap();
         conn.execute_batch(
@@ -365,7 +365,7 @@ async fn test_listed_info_maps_scope_and_groups_faithfully() {
     );
 
     // O filtro de grupos de `para_info`, direto no tradutor: o
-    // catálogo do Mocambo só aceita restrição do tipo grupo, então
+    // catálogo do Cafofo só aceita restrição do tipo grupo, então
     // um token com restrição de recurso não nasce pelo serviço —
     // mas se um dia a loja tiver um (outra origem, catálogo
     // ampliado), ele não pode vazar pra lista de grupos da CLI.
@@ -390,7 +390,7 @@ async fn test_listed_info_maps_scope_and_groups_faithfully() {
         ultimo_uso: None,
         revogado: false,
     };
-    let traduzido = mocambo::tokens::para_info(&info);
+    let traduzido = cafofo::tokens::para_info(&info);
     assert_eq!(traduzido.scope, ServiceTokenScope::Read);
     assert_eq!(
         traduzido.groups,
@@ -446,12 +446,12 @@ fn test_migrar_legado_counts_only_newly_migrated() {
     let conn = rusqlite::Connection::open(&db_path).unwrap();
     let mut loja = LojaSqlite::abrir(&db_path).unwrap();
     assert_eq!(
-        mocambo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
+        cafofo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
         2,
         "dois tokens válidos migram; o de escopo desconhecido é pulado"
     );
     assert_eq!(
-        mocambo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
+        cafofo::tokens::migrar_legado(&conn, &mut loja).unwrap(),
         0,
         "segunda passada é idempotente: nada remigra"
     );
@@ -529,7 +529,7 @@ async fn test_invalid_service_token_is_401_without_fallback() {
         let req = Request::builder()
             .method("GET")
             .uri(uri)
-            .header("Authorization", "Bearer moca_svc_tokeninvalido")
+            .header("Authorization", "Bearer cafo_svc_tokeninvalido")
             .body(Body::empty())
             .unwrap();
         let res = fx.app.clone().oneshot(req).await.unwrap();
@@ -712,7 +712,7 @@ async fn test_no_token_behavior_unchanged_with_require_auth() {
     let req = Request::builder()
         .method("GET")
         .uri(format!("/api/files/check/{hash}"))
-        .header("Authorization", "Bearer moca_svc_tokeninvalido")
+        .header("Authorization", "Bearer cafo_svc_tokeninvalido")
         .body(Body::empty())
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
@@ -887,7 +887,7 @@ async fn test_revoke_share_with_rw_token_respects_owner() {
     let fx = fixture().await;
     let auth = format!("Bearer {}", rw_token(&fx).await);
 
-    let mk_share = |id: &str, token: &str, owner: &str| mocambo::db::ShareRecord {
+    let mk_share = |id: &str, token: &str, owner: &str| cafofo::db::ShareRecord {
         id: id.to_string(),
         token: token.to_string(),
         user_id: owner.to_string(),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prova de verdade do DocumentsProvider Android (#98).
 #
-# Sobe o servidor Mocambo real, local, com um espaço semeado, e
+# Sobe o servidor Cafofo real, local, com um espaço semeado, e
 # exercita o provedor REAL do app (Robolectric) do jeito que o
 # app de arquivos faz — contrato em docs/dev/documents-provider.md:
 #
@@ -69,7 +69,7 @@ run_scenario() {
 
 cd "$HARNESS_DIR/../.." || fail_setup "não consegui entrar na raiz do repo"
 
-PORT="${MOCAMBO_PROVIDER_E2E_PORT:-18798}"
+PORT="${CAFOFO_PROVIDER_E2E_PORT:-18798}"
 BASE="http://127.0.0.1:$PORT"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/provider-harness-XXXXXX")"
 SERVER_PID=""
@@ -89,14 +89,14 @@ java -version 2>&1 | grep -q 'version "17' \
     || fail_setup "o harness pede JDK 17; java -version diz: $(java -version 2>&1 | head -1)"
 
 echo "== build do servidor =="
-cargo build --bin mocambo 2>&1 | tail -1 \
-    || fail_setup "build do servidor (cargo build --bin mocambo) falhou"
+cargo build --bin cafofo 2>&1 | tail -1 \
+    || fail_setup "build do servidor (cargo build --bin cafofo) falhou"
 
 mkdir -p "$WORK/data"
-MOCAMBO_DATA_DIR="$WORK/data" \
-MOCAMBO_DB_PATH="$WORK/db.sqlite" \
-MOCAMBO_BIND_ADDR="127.0.0.1:$PORT" \
-    ./target/debug/mocambo > "$WORK/server.log" 2>&1 &
+CAFOFO_DATA_DIR="$WORK/data" \
+CAFOFO_DB_PATH="$WORK/db.sqlite" \
+CAFOFO_BIND_ADDR="127.0.0.1:$PORT" \
+    ./target/debug/cafofo > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 
 for i in $(seq 1 30); do
@@ -112,10 +112,10 @@ curl -s -X MKCOL "$BASE/dav/Pasta" -o /dev/null
 [ "$(curl -s -T "$WORK/nota.md" "$BASE/dav/Pasta/nota.md" -o /dev/null -w '%{http_code}')" = "201" ] \
     || fail_setup "PUT da nota.md não pousou"
 
-TEST_CLASS='in.twolp.mocambo.ProviderHarnessTest'
+TEST_CLASS='in.twolp.cafofo.ProviderHarnessTest'
 cd "$HARNESS_DIR" || fail_setup "não consegui entrar em $HARNESS_DIR"
 
-run_scenario 0 ./gradlew --no-daemon -Dmocambo.baseUrl="$BASE" -Dmocambo.mode=healthy \
+run_scenario 0 ./gradlew --no-daemon -Dcafofo.baseUrl="$BASE" -Dcafofo.mode=healthy \
     cleanTest test --tests "$TEST_CLASS.consultasDoFilesContraOServidorReal"
 
 echo "== derrubando o servidor pros cenários 2 e 3 =="
@@ -123,10 +123,10 @@ kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
 
-run_scenario 1 ./gradlew --no-daemon -Dmocambo.baseUrl="$BASE" -Dmocambo.mode=down \
+run_scenario 1 ./gradlew --no-daemon -Dcafofo.baseUrl="$BASE" -Dcafofo.mode=down \
     cleanTest test --tests "$TEST_CLASS.consultasComServidorForaDoAr"
 
-run_scenario 2 ./gradlew --no-daemon -Dmocambo.baseUrl="$BASE" -Dmocambo.mode=down \
+run_scenario 2 ./gradlew --no-daemon -Dcafofo.baseUrl="$BASE" -Dcafofo.mode=down \
     cleanTest test --tests "$TEST_CLASS.consultasComServidorLentoNaoBloqueiam"
 
 print_report

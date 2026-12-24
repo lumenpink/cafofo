@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocambo_mobile/models/media_item.dart';
-import 'package:mocambo_mobile/services/sync_queue_store.dart';
+import 'package:cafofo_mobile/models/media_item.dart';
+import 'package:cafofo_mobile/services/sync_queue_store.dart';
 
 MediaItem item(String id, {SyncStatus status = SyncStatus.pending}) {
   return MediaItem(
@@ -20,7 +20,7 @@ MediaItem item(String id, {SyncStatus status = SyncStatus.pending}) {
 
 void main() {
   test('fila persiste e volta do disco com status e erro', () async {
-    final dir = await Directory.systemTemp.createTemp('mocambo-queue-test');
+    final dir = await Directory.systemTemp.createTemp('cafofo-queue-test');
     addTearDown(() => dir.delete(recursive: true));
     final store = SyncQueueStore(filePath: '${dir.path}/sync_queue.json');
 

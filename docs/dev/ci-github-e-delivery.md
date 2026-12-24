@@ -1,6 +1,6 @@
 # CI no GitHub e delivery em casa
 
-Contrato permanente de como a CI do mocambo roda e de como os artefatos
+Contrato permanente de como a CI do cafofo roda e de como os artefatos
 chegam à entrega. Substitui o desenho da onda 2 (ticket #92: checks no
 GitHub, publicação em casa) pelo desenho fechado em 2026-12-20
 (ticket #99): **tudo roda no GitHub — checks e builds — e em casa é só
@@ -8,10 +8,10 @@ delivery**.
 
 ## Papéis das forjas
 
-- A **Gambi** (`gambi.2lp.in/lumen/mocambo`) é a forja canônica: tickets,
+- A **Gambi** (`gambi.2lp.in/lumen/cafofo`) é a forja canônica: tickets,
   PRs, ciclo cccp e merge nascem e fecham lá. Merge é ato exclusivo
   da forja.
-- O **GitHub** (`github.com/lumenpink/mocambo`) é o espelho público e o
+- O **GitHub** (`github.com/lumenpink/cafofo`) é o espelho público e o
   **único executor de CI**: checks, builds e empacotamento rodam lá,
   alimentado por push mirror da Gambi. O Actions do espelho está
   habilitado (repo criado por push mirror nasce com Actions
@@ -66,11 +66,11 @@ o verde do GitHub no head exato da branch antes do merge na forja);
   (gost#87, ticket #93): versão é identidade, não rótulo. O ref só
   classifica o canal (tag `v*` = stable; resto = nightly).
 - Artefatos do Actions, nomeados pela versão canônica:
-  - `mocambo-multiarch-<versão>` — o conteúdo de `dist/packages/`;
-  - `mocambo-apk-<versão>` — o `site/mocambo.apk` com a versão canônica
+  - `cafofo-multiarch-<versão>` — o conteúdo de `dist/packages/`;
+  - `cafofo-apk-<versão>` — o `site/cafofo.apk` com a versão canônica
     verificada (gate do gost#87) e assinatura descartável de debug;
     a assinatura de release é aplicada na delivery (ver abaixo);
-  - `mocambo-site-<versão>` — o conteúdo de `site/` (bundle do site,
+  - `cafofo-site-<versão>` — o conteúdo de `site/` (bundle do site,
     insumo da entrega pro Cloudflare Pages).
 - O gate do gost#87 continua valendo no `build-apk`: o manifesto do APK
   gerado tem que carregar exatamente o `VERSION` do commit

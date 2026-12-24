@@ -3,11 +3,11 @@
 //! Tudo hermético: manifesto e artefato vêm de fixture em disco
 //! (`file://`), nunca da Banca ao vivo.
 
-use mocambo::updater::{
+use cafofo::updater::{
     build_manifest, check_update, compare_versions, install_path, install_update, manifest_url,
     sha256_hex, verify_artifact, Artifact, CheckRequest, Manifest, UpdateCheck,
 };
-use mocambo::user_config::{Channel, UserConfig};
+use cafofo::user_config::{Channel, UserConfig};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,15 +20,15 @@ fn manifest_json(version: &str, sha: &str, size: usize) -> String {
     format!(
         r#"{{
   "schema_version": 1,
-  "project": "mocambo",
+  "project": "cafofo",
   "channel": "stable",
   "version": "{version}",
   "published_at": "2026-12-13T18:00:00Z",
   "artifacts": [
     {{
       "platform": "linux-amd64",
-      "name": "mocambo-{version}-linux-amd64",
-      "url": "stable/mocambo-{version}-linux-amd64",
+      "name": "cafofo-{version}-linux-amd64",
+      "url": "stable/cafofo-{version}-linux-amd64",
       "sha256": "{sha}",
       "size": {size}
     }}
@@ -44,7 +44,7 @@ fn banca_fixture(script: &str, version: &str) -> (TempDir, String) {
     std::fs::create_dir_all(dir.path().join("stable")).unwrap();
     std::fs::write(
         dir.path()
-            .join(format!("stable/mocambo-{version}-linux-amd64")),
+            .join(format!("stable/cafofo-{version}-linux-amd64")),
         bytes,
     )
     .unwrap();
@@ -106,8 +106,8 @@ fn test_comparacao_de_versoes() {
 #[test]
 fn test_url_do_manifesto_e_sha() {
     assert_eq!(
-        manifest_url("https://banca.2lp.in/downloads/mocambo/", Channel::Nightly),
-        "https://banca.2lp.in/downloads/mocambo/nightly.json"
+        manifest_url("https://banca.2lp.in/downloads/cafofo/", Channel::Nightly),
+        "https://banca.2lp.in/downloads/cafofo/nightly.json"
     );
     assert_eq!(
         sha256_hex(b"abc"),
@@ -119,7 +119,7 @@ fn test_url_do_manifesto_e_sha() {
 fn test_check_update_grava_estado() {
     let (_banca, base) = banca_fixture("#!/bin/sh\necho novo\n", "9.9.9");
     let state_dir = TempDir::new().unwrap();
-    let state = state_dir.path().join("mocambo/update_check.json");
+    let state = state_dir.path().join("cafofo/update_check.json");
     let config = UserConfig::default();
 
     let check = check_update(&request(&base, &config, &state)).unwrap();
@@ -162,8 +162,8 @@ fn test_check_update_pinado_bloqueia_sem_force() {
 fn artifact_for(bytes: &[u8]) -> Artifact {
     Artifact {
         platform: "linux-amd64".to_string(),
-        name: "mocambo-9.9.9-linux-amd64".to_string(),
-        url: "stable/mocambo-9.9.9-linux-amd64".to_string(),
+        name: "cafofo-9.9.9-linux-amd64".to_string(),
+        url: "stable/cafofo-9.9.9-linux-amd64".to_string(),
         sha256: sha256_hex(bytes),
         size: bytes.len() as u64,
     }
@@ -186,13 +186,13 @@ fn test_install_update_backup_e_rollback() {
     let dir = TempDir::new().unwrap();
     let bin_dir = dir.path().join("bin");
     std::fs::create_dir_all(&bin_dir).unwrap();
-    let target = bin_dir.join("mocambo");
-    let original = "#!/bin/sh\necho mocambo 0.3.0\n";
+    let target = bin_dir.join("cafofo");
+    let original = "#!/bin/sh\necho cafofo 0.3.0\n";
     std::fs::write(&target, original).unwrap();
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     // Sucesso: substitui, deixa backup executável do anterior.
-    let novo = "#!/bin/sh\necho mocambo 9.9.9\n";
+    let novo = "#!/bin/sh\necho cafofo 9.9.9\n";
     let backup = install_update(novo.as_bytes(), &artifact_for(novo.as_bytes()), &target).unwrap();
     assert_eq!(std::fs::read_to_string(&target).unwrap(), novo);
     assert_eq!(std::fs::read_to_string(&backup).unwrap(), original);
@@ -224,15 +224,15 @@ fn test_install_update_backup_e_rollback() {
 fn test_build_manifest_varre_diretorio() {
     let dir = TempDir::new().unwrap();
     let bytes = b"binario-falso";
-    std::fs::write(dir.path().join("mocambo-1.0.0-linux-amd64"), bytes).unwrap();
-    std::fs::write(dir.path().join("mocambo-1.0.0-windows-amd64"), bytes).unwrap();
+    std::fs::write(dir.path().join("cafofo-1.0.0-linux-amd64"), bytes).unwrap();
+    std::fs::write(dir.path().join("cafofo-1.0.0-windows-amd64"), bytes).unwrap();
     std::fs::write(dir.path().join("ignorar.txt"), bytes).unwrap();
 
     let m = build_manifest(
         Channel::Stable,
         "1.0.0",
         dir.path(),
-        "https://banca.2lp.in/downloads/mocambo",
+        "https://banca.2lp.in/downloads/cafofo",
         "2026-12-13T18:00:00Z",
     )
     .unwrap();
@@ -241,7 +241,7 @@ fn test_build_manifest_varre_diretorio() {
     assert_eq!(linux.sha256, sha256_hex(bytes));
     assert_eq!(
         linux.url,
-        "https://banca.2lp.in/downloads/mocambo/stable/mocambo-1.0.0-linux-amd64"
+        "https://banca.2lp.in/downloads/cafofo/stable/cafofo-1.0.0-linux-amd64"
     );
     // Roundtrip JSON.
     let parsed = Manifest::parse(&m.to_json()).unwrap();
@@ -255,22 +255,22 @@ fn test_install_path_padrao_e_override() {
         .collect();
     assert_eq!(
         install_path(&env),
-        PathBuf::from("/home/lumen/.local/bin/mocambo")
+        PathBuf::from("/home/lumen/.local/bin/cafofo")
     );
     let env2: HashMap<String, String> = [
         ("HOME".to_string(), "/home/lumen".to_string()),
         (
-            "MOCAMBO_INSTALL_PATH".to_string(),
-            "/tmp/x/mocambo".to_string(),
+            "CAFOFO_INSTALL_PATH".to_string(),
+            "/tmp/x/cafofo".to_string(),
         ),
     ]
     .into_iter()
     .collect();
-    assert_eq!(install_path(&env2), PathBuf::from("/tmp/x/mocambo"));
+    assert_eq!(install_path(&env2), PathBuf::from("/tmp/x/cafofo"));
 }
 
 fn run_cli(envs: &[(&str, &str)], args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_mocambo"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cafofo"));
     cmd.args(args);
     for (k, v) in envs {
         cmd.env(k, v);
@@ -282,11 +282,11 @@ fn run_cli(envs: &[(&str, &str)], args: &[&str]) -> std::process::Output {
 #[test]
 fn test_cli_check_update_e_update_com_fixture() {
     use std::os::unix::fs::PermissionsExt;
-    let script = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"mocambo 9.9.9\"; fi\n";
+    let script = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"cafofo 9.9.9\"; fi\n";
     let (_banca, base) = banca_fixture(script, "9.9.9");
     let home = TempDir::new().unwrap();
     let state_home = home.path().join("state");
-    let install = home.path().join("bin/mocambo");
+    let install = home.path().join("bin/cafofo");
     std::fs::create_dir_all(install.parent().unwrap()).unwrap();
     std::fs::write(&install, "#!/bin/sh\necho velho\n").unwrap();
     std::fs::set_permissions(&install, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -296,8 +296,8 @@ fn test_cli_check_update_e_update_com_fixture() {
         ("HOME", home.path().to_str().unwrap()),
         ("XDG_STATE_HOME", state_home.to_str().unwrap()),
         ("XDG_CONFIG_HOME", cfg_home.to_str().unwrap()),
-        ("MOCAMBO_UPDATE_BASE_URL", &base),
-        ("MOCAMBO_INSTALL_PATH", install.to_str().unwrap()),
+        ("CAFOFO_UPDATE_BASE_URL", &base),
+        ("CAFOFO_INSTALL_PATH", install.to_str().unwrap()),
     ];
 
     let out = run_cli(&envs, &["check-update"]);
@@ -309,7 +309,7 @@ fn test_cli_check_update_e_update_com_fixture() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("9.9.9"), "saída: {stdout}");
     assert!(
-        state_home.join("mocambo/update_check.json").exists(),
+        state_home.join("cafofo/update_check.json").exists(),
         "update_check.json deve ser gravado no XDG state"
     );
 
@@ -321,7 +321,7 @@ fn test_cli_check_update_e_update_com_fixture() {
     );
     assert_eq!(std::fs::read_to_string(&install).unwrap(), script);
     assert!(
-        install.with_file_name("mocambo.bak").exists(),
+        install.with_file_name("cafofo.bak").exists(),
         "backup do binário anterior deve existir"
     );
 
@@ -338,20 +338,20 @@ fn test_cli_update_pinado_recusa() {
     let (_banca, base) = banca_fixture(script, "9.9.9");
     let home = TempDir::new().unwrap();
     let cfg_home = home.path().join("cfg");
-    std::fs::create_dir_all(cfg_home.join("mocambo")).unwrap();
+    std::fs::create_dir_all(cfg_home.join("cafofo")).unwrap();
     std::fs::write(
-        cfg_home.join("mocambo/config.toml"),
+        cfg_home.join("cafofo/config.toml"),
         "pinned = true\npin = \"0.3.0\"\n",
     )
     .unwrap();
-    let install = home.path().join("mocambo");
+    let install = home.path().join("cafofo");
     std::fs::write(&install, "original").unwrap();
 
     let envs: Vec<(&str, &str)> = vec![
         ("HOME", home.path().to_str().unwrap()),
         ("XDG_CONFIG_HOME", cfg_home.to_str().unwrap()),
-        ("MOCAMBO_UPDATE_BASE_URL", &base),
-        ("MOCAMBO_INSTALL_PATH", install.to_str().unwrap()),
+        ("CAFOFO_UPDATE_BASE_URL", &base),
+        ("CAFOFO_INSTALL_PATH", install.to_str().unwrap()),
     ];
     let out = run_cli(&envs, &["update"]);
     assert!(!out.status.success(), "pin deve bloquear o update");

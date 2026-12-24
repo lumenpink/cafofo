@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type UpResult<T> = Result<T, Box<dyn std::error::Error>>;
 
-pub const DEFAULT_BASE_URL: &str = "https://banca.2lp.in/downloads/mocambo";
+pub const DEFAULT_BASE_URL: &str = "https://banca.2lp.in/downloads/cafofo";
 pub const PLATFORMS: [&str; 3] = ["linux-amd64", "linux-arm64", "windows-amd64"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +47,7 @@ impl Manifest {
             )
             .into());
         }
-        if manifest.project != "mocambo" {
+        if manifest.project != "cafofo" {
             return Err(format!("manifesto de outro projeto: {}", manifest.project).into());
         }
         Ok(manifest)
@@ -62,7 +62,7 @@ impl Manifest {
     }
 }
 
-/// Estado persistido em `$XDG_STATE_HOME/mocambo/update_check.json`.
+/// Estado persistido em `$XDG_STATE_HOME/cafofo/update_check.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateCheck {
     pub checked_at_unix: u64,
@@ -269,7 +269,7 @@ pub struct UpdateRequest {
 pub fn run_update(req: &UpdateRequest) -> UpResult<UpdateOutcome> {
     if req.config.updates_blocked(req.force) {
         return Err(
-            "atualização bloqueada por pin (use `mocambo config unpin` ou `--force`)".into(),
+            "atualização bloqueada por pin (use `cafofo config unpin` ou `--force`)".into(),
         );
     }
     let manifest = fetch_manifest(&req.base_url, req.channel, Duration::from_secs(30))?;
@@ -304,7 +304,7 @@ pub fn install_update(bytes: &[u8], artifact: &Artifact, target: &Path) -> UpRes
     let file_name = target
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "mocambo".to_string());
+        .unwrap_or_else(|| "cafofo".to_string());
     let backup = dir.join(format!("{file_name}.bak"));
     let had_previous = target.exists();
     if had_previous {
@@ -347,7 +347,7 @@ pub fn install_update(bytes: &[u8], artifact: &Artifact, target: &Path) -> UpRes
 }
 
 /// Gera o manifesto de um canal a partir dos binários puros
-/// `mocambo-<versão>-<plataforma>` presentes em `dir`.
+/// `cafofo-<versão>-<plataforma>` presentes em `dir`.
 pub fn build_manifest(
     channel: Channel,
     version: &str,
@@ -355,7 +355,7 @@ pub fn build_manifest(
     base_url: &str,
     published_at: &str,
 ) -> UpResult<Manifest> {
-    let prefix = format!("mocambo-{version}-");
+    let prefix = format!("cafofo-{version}-");
     let mut artifacts: Vec<Artifact> = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
@@ -386,7 +386,7 @@ pub fn build_manifest(
     }
     Ok(Manifest {
         schema_version: 1,
-        project: "mocambo".to_string(),
+        project: "cafofo".to_string(),
         channel,
         version: version.to_string(),
         published_at: published_at.to_string(),
@@ -394,23 +394,23 @@ pub fn build_manifest(
     })
 }
 
-/// Destino da instalação: `~/.local/bin/mocambo`
-/// (`MOCAMBO_INSTALL_PATH` sobrescreve, para testes e espelhos).
+/// Destino da instalação: `~/.local/bin/cafofo`
+/// (`CAFOFO_INSTALL_PATH` sobrescreve, para testes e espelhos).
 pub fn install_path(env: &HashMap<String, String>) -> PathBuf {
-    if let Some(raw) = env.get("MOCAMBO_INSTALL_PATH") {
+    if let Some(raw) = env.get("CAFOFO_INSTALL_PATH") {
         if !raw.trim().is_empty() {
             return PathBuf::from(raw.trim());
         }
     }
     let home = env.get("HOME").map(String::as_str).unwrap_or("");
-    PathBuf::from(home).join(".local/bin/mocambo")
+    PathBuf::from(home).join(".local/bin/cafofo")
 }
 
 pub fn base_url_from(env: &HashMap<String, String>, flag: Option<&str>) -> String {
     if let Some(raw) = flag {
         return raw.to_string();
     }
-    if let Some(raw) = env.get("MOCAMBO_UPDATE_BASE_URL") {
+    if let Some(raw) = env.get("CAFOFO_UPDATE_BASE_URL") {
         if !raw.trim().is_empty() {
             return raw.trim().to_string();
         }
@@ -491,7 +491,7 @@ pub fn startup_check_async() {
             return;
         }
         let latest = check.latest_version.clone().unwrap_or_default();
-        if config.auto_update {
+        let resultado = if config.auto_update {
             let update = UpdateRequest {
                 base_url: req.base_url.clone(),
                 channel: req.channel,
@@ -500,18 +500,23 @@ pub fn startup_check_async() {
                 config: config.clone(),
                 target: install_path(&env),
             };
-            match run_update(&update) {
-                Ok(UpdateOutcome::Updated { version, .. }) => {
-                    eprintln!(
-                        "mocambo: atualizado para {version} em segundo plano; vale no próximo arranque."
-                    );
-                }
-                _ => {
-                    eprintln!("mocambo: atualização {latest} disponível; rode `mocambo update`.");
-                }
-            }
+            run_update(&update).ok()
         } else {
-            eprintln!("mocambo: atualização {latest} disponível; rode `mocambo update`.");
-        }
+            None
+        };
+        eprintln!("{}", aviso_atualizacao(resultado.as_ref(), &latest));
     });
+}
+
+/// Texto do aviso de startup quando há atualização no canal: função
+/// pura e testável — a thread destacada só imprime o que ela decide.
+/// `Updated` confirma a aplicação em segundo plano; qualquer outro
+/// desfecho (sem auto_update, já atual, erro) anuncia a disponibilidade.
+pub fn aviso_atualizacao(resultado: Option<&UpdateOutcome>, latest: &str) -> String {
+    match resultado {
+        Some(UpdateOutcome::Updated { version, .. }) => {
+            format!("cafofo: atualizado para {version} em segundo plano; vale no próximo arranque.")
+        }
+        _ => format!("cafofo: atualização {latest} disponível; rode `cafofo update`."),
+    }
 }

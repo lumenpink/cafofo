@@ -1,6 +1,6 @@
-# Mocambo Mobile
+# Cafofo Mobile
 
-Cliente móvel soberano em Flutter para **Mocambo** (Android & iOS).
+Cliente móvel soberano em Flutter para **Cafofo** (Android & iOS).
 
 ## Funcionalidades
 - **Linha do Tempo Fluida**: Galeria de fotos e vídeos organizada cronologicamente.

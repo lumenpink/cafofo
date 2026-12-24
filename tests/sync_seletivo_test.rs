@@ -1,7 +1,7 @@
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
-use mocambo::sync::{
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
+use cafofo::sync::{
     is_pinned, normalize_rel_path, plan_sync, ManifestEntry, OfflineQueue, PendingChange,
     PendingOp, SyncAction,
 };

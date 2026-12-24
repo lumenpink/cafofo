@@ -106,7 +106,7 @@ class WebDavSyncService {
     return UploadOutcome.failure(error);
   }
 
-  /// Sincroniza um item de mídia para o WebDAV do Mocambo com
+  /// Sincroniza um item de mídia para o WebDAV do Cafofo com
   /// deduplicação prévia e metadados de origem. Devolve o desfecho
   /// com o motivo nomeado em caso de falha e o registra no item
   /// (`syncStatus = failed`, `lastError`).
@@ -150,9 +150,9 @@ class WebDavSyncService {
       final targetUri = Uri.parse('${config.cleanBaseUrl}/dav$storagePath');
 
       final headers = Map<String, String>.from(_headers);
-      headers['X-Mocambo-Source'] = item.source;
+      headers['X-Cafofo-Source'] = item.source;
       if (item.originalRelativePath.isNotEmpty) {
-        headers['X-Mocambo-Original-Path'] = item.originalRelativePath;
+        headers['X-Cafofo-Original-Path'] = item.originalRelativePath;
       }
 
       final response = await _client

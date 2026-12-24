@@ -1,6 +1,6 @@
-use mocambo::app::create_app;
-use mocambo::config::Config;
-use mocambo::db::Database;
+use cafofo::app::create_app;
+use cafofo::config::Config;
+use cafofo::db::Database;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
@@ -46,11 +46,11 @@ impl Harness {
         let mut req = self
             .client
             .put(format!("{}/api/sync/files/{}", self.base, path))
-            .header("x-mocambo-declared-mtime", declared.to_string())
-            .header("x-mocambo-device-id", "tablet")
+            .header("x-cafofo-declared-mtime", declared.to_string())
+            .header("x-cafofo-device-id", "tablet")
             .body(body.to_vec());
         if let Some(base) = base_sha {
-            req = req.header("x-mocambo-base-sha256", base);
+            req = req.header("x-cafofo-base-sha256", base);
         }
         let res = req.send().await.unwrap();
         let status = res.status();
@@ -229,8 +229,8 @@ async fn webdav_put_com_base_adjudica_pela_mesma_regra() {
     let res = h
         .client
         .put(format!("{}/dav/Drive/dav.md", h.base))
-        .header("x-mocambo-declared-mtime", "2000")
-        .header("x-mocambo-base-sha256", sha(v1))
+        .header("x-cafofo-declared-mtime", "2000")
+        .header("x-cafofo-base-sha256", sha(v1))
         .body(b"velha via dav".to_vec())
         .send()
         .await

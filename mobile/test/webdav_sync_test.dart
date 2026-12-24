@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart' as http_testing;
-import 'package:mocambo_mobile/config/app_config.dart';
-import 'package:mocambo_mobile/models/media_item.dart';
-import 'package:mocambo_mobile/services/webdav_sync.dart';
+import 'package:cafofo_mobile/config/app_config.dart';
+import 'package:cafofo_mobile/models/media_item.dart';
+import 'package:cafofo_mobile/services/webdav_sync.dart';
 
 /// Servidor WebDAV falso, mas fiel à semântica que importa pro
 /// #97: coleção-pai inexistente faz o PUT responder 409, igual ao
@@ -71,7 +71,7 @@ void main() {
 
   test('upload garante as coleções-pai antes do PUT (sem MKCOL era 409)',
       () async {
-    final dir = await Directory.systemTemp.createTemp('mocambo-sync-test');
+    final dir = await Directory.systemTemp.createTemp('cafofo-sync-test');
     addTearDown(() => dir.delete(recursive: true));
     final server = FakeDavServer();
     final item = await fixtureItem(dir);
@@ -102,7 +102,7 @@ void main() {
 
   test('falha do PUT vira erro nomeado no item, nunca falha engolida',
       () async {
-    final dir = await Directory.systemTemp.createTemp('mocambo-sync-test');
+    final dir = await Directory.systemTemp.createTemp('cafofo-sync-test');
     addTearDown(() => dir.delete(recursive: true));
     final server = FakeDavServer();
     server.putStatusByPath['/dav/Timeline/2026/12/foto.jpg'] = 500;
@@ -118,7 +118,7 @@ void main() {
   });
 
   test('syncPendingMedia resume as falhas com motivo no resultado', () async {
-    final dir = await Directory.systemTemp.createTemp('mocambo-sync-test');
+    final dir = await Directory.systemTemp.createTemp('cafofo-sync-test');
     addTearDown(() => dir.delete(recursive: true));
     final server = FakeDavServer();
     server.putStatusByPath['/dav/Timeline/2026/12/foto.jpg'] = 503;

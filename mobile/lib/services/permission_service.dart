@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 class PermissionService {
   static const MethodChannel _channel =
-      MethodChannel('in.twolp.mocambo/permissions');
+      MethodChannel('in.twolp.cafofo/permissions');
 
   /// Solicita permissões de leitura de mídia/armazenamento.
   /// Em Android, invoca o diálogo nativo do sistema operacional.

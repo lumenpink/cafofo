@@ -10,7 +10,7 @@ import '../config/app_config.dart';
 /// app de arquivos reler as raízes. Senha não atravessa o canal.
 class DocumentsProviderBridge {
   static const MethodChannel _channel =
-      MethodChannel('in.twolp.mocambo/documents');
+      MethodChannel('in.twolp.cafofo/documents');
 
   /// Payload descritivo da configuração (sem segredo), para o
   /// lado nativo e para teste.

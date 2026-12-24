@@ -1,6 +1,6 @@
-# Mocambo no Windows (para a Lisi)
+# Cafofo no Windows (para a Lisi)
 
-Drive do Mocambo como unidade mapeada no Windows, com as pastas
+Drive do Cafofo como unidade mapeada no Windows, com as pastas
 fixadas guardadas inteiras no computador (funcionam sem internet)
 e o resto sob demanda pela unidade. Decisão e motivos:
 `docs/specs/63-drive-windows.md` (WebDAV mapeado agora; WinFsp só
@@ -9,12 +9,12 @@ decide).
 
 ## Antes de começar
 
-Você precisa de um **token de serviço** do Mocambo com escopo de
+Você precisa de um **token de serviço** do Cafofo com escopo de
 escrita, criado para a sua usuária. Quem cria é a Lumen, no
 servidor:
 
 ```text
-mocambo create-service-token --user <sua-usuária> --scope rw
+cafofo create-service-token --user <sua-usuária> --scope rw
 ```
 
 O token aparece uma vez só. Ele é a "senha" da unidade mapeada —
@@ -25,7 +25,7 @@ trate como senha, não mande por mensagem aberta.
 No PowerShell, na pasta `windows/` deste repositório:
 
 ```powershell
-.\mapear-mocambo.ps1 -Servidor https://<endereço-do-mocambo> -Usuario <sua-usuária>
+.\mapear-cafofo.ps1 -Servidor https://<endereço-do-cafofo> -Usuario <sua-usuária>
 ```
 
 Ele pede o token sem mostrar na tela e mapeia a unidade `M:`
@@ -43,11 +43,11 @@ dispositivo se chama `windows-lisi`. Com a pasta fixada (a Lumen
 fixa pela API, ou depois pela interface), rode:
 
 ```powershell
-$env:MOCAMBO_TOKEN = "<token>"
-.\sincronizar-fixadas.ps1 -Servidor https://<endereço-do-mocambo> -Usuario <sua-usuária>
+$env:CAFOFO_TOKEN = "<token>"
+.\sincronizar-fixadas.ps1 -Servidor https://<endereço-do-cafofo> -Usuario <sua-usuária>
 ```
 
-Isso mantém `C:\Users\<você>\MocamboFixadas` com cópia integral
+Isso mantém `C:\Users\<você>\CafofoFixadas` com cópia integral
 das fixadas: baixa o que falta, sobe o que você editou offline
 (com a mesma regra de conflito dos outros aparelhos — se outra
 versão mais nova venceu, a sua fica guardada no servidor, nada
@@ -57,11 +57,11 @@ dispositivos.
 Para rodar sozinho (ao entrar no Windows e a cada 30 minutos):
 
 ```powershell
-.\registrar-tarefa.ps1 -Servidor https://<endereço-do-mocambo> -Usuario <sua-usuária>
+.\registrar-tarefa.ps1 -Servidor https://<endereço-do-cafofo> -Usuario <sua-usuária>
 ```
 
 A tarefa lê o token da variável de ambiente do seu usuário
-(`setx MOCAMBO_TOKEN "<token>"` uma vez; fica guardado no seu
+(`setx CAFOFO_TOKEN "<token>"` uma vez; fica guardado no seu
 perfil do Windows, como outras credenciais suas).
 
 ## Limites conhecidos do WebDAV mapeado
@@ -76,7 +76,7 @@ perfil do Windows, como outras credenciais suas).
 - Trava de arquivo do Office funciona, mas é mais fraca que numa
   pasta local: evite o mesmo documento aberto em dois lugares.
 - Sem internet, a unidade `M:` não abre; as pastas fixadas em
-  `MocamboFixadas` abrem e editam normalmente, e sincronizam
+  `CafofoFixadas` abrem e editam normalmente, e sincronizam
   depois.
 
 ## Teste que fecha o ticket #63

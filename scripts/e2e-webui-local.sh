@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prova ponta-a-ponta da navegação web do espaço (#95).
 #
-# Sobe o servidor Mocambo real com um espaço semeado (pasta com
+# Sobe o servidor Cafofo real com um espaço semeado (pasta com
 # Markdown, arquivo na raiz, pasta vazia) e exercita a interface
 # do jeito que a usuária usa: abre a página, navega até a pasta
 # pela API que a página consome, baixa o arquivo por /raw e
@@ -18,7 +18,7 @@ export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 TMPDIR="${TMPDIR:-$HOME/workspace/tmp-build}"
 mkdir -p "$TMPDIR"
 WORK="$(mktemp -d "$TMPDIR/e2e-webui-XXXXXX")"
-PORT="${MOCAMBO_E2E_PORT:-18796}"
+PORT="${CAFOFO_E2E_PORT:-18796}"
 BASE="http://127.0.0.1:$PORT"
 SERVER_PID=""
 
@@ -37,13 +37,13 @@ fail() {
 }
 
 echo "== build do servidor =="
-cargo build --bin mocambo 2>&1 | tail -1
+cargo build --bin cafofo 2>&1 | tail -1
 
 mkdir -p "$WORK/data"
-MOCAMBO_DATA_DIR="$WORK/data" \
-MOCAMBO_DB_PATH="$WORK/db.sqlite" \
-MOCAMBO_BIND_ADDR="127.0.0.1:$PORT" \
-    ./target/debug/mocambo > "$WORK/server.log" 2>&1 &
+CAFOFO_DATA_DIR="$WORK/data" \
+CAFOFO_DB_PATH="$WORK/db.sqlite" \
+CAFOFO_BIND_ADDR="127.0.0.1:$PORT" \
+    ./target/debug/cafofo > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 
 for i in $(seq 1 30); do
