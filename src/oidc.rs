@@ -32,8 +32,10 @@ const MAX_ENTRADAS: usize = 1024;
 #[derive(serde::Deserialize)]
 struct Userinfo {
     preferred_username: Option<String>,
+    /// A Authelia devolve `null` (não omite) pra usuária sem
+    /// grupos — `Option` cobre os dois, virando lista vazia.
     #[serde(default)]
-    groups: Vec<String>,
+    groups: Option<Vec<String>>,
 }
 
 /// Validador da porta OIDC: um por processo, compartilhado no
@@ -103,7 +105,7 @@ impl OidcValidator {
         }
         let identidade = RequestIdentity {
             user_id,
-            groups: info.groups,
+            groups: info.groups.unwrap_or_default(),
             service_token: None,
             via_oidc: true,
         };

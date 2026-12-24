@@ -47,8 +47,26 @@ async fn spawn_userinfo_falso() -> (SocketAddr, Arc<AtomicUsize>) {
                     ),
                     "Bearer token-sem-grupo" => (
                         StatusCode::OK,
+                        // Espelha a Authelia real: sem grupos é
+                        // `null` explícito, não campo ausente.
                         Json(serde_json::json!({
-                            "preferred_username": "maria"
+                            "preferred_username": "maria",
+                            "groups": null
+                        })),
+                    ),
+                    "Bearer token-real" => (
+                        StatusCode::OK,
+                        // Payload literal do userinfo de produção
+                        // da conta blau (sub anonimizado).
+                        Json(serde_json::json!({
+                            "email": "hi+blau@lumen.pink",
+                            "email_verified": true,
+                            "groups": null,
+                            "name": "Blau",
+                            "preferred_username": "blau",
+                            "rat": 1798142853u64,
+                            "sub": "00000000-0000-4000-8000-000000000000",
+                            "updated_at": 1798143216u64
                         })),
                     ),
                     "Bearer token-evil" => (
@@ -170,6 +188,37 @@ async fn test_oidc_cache_nao_repete_userinfo() {
         1,
         "segunda requisição com o mesmo token vem do cache"
     );
+}
+
+#[tokio::test]
+async fn test_oidc_grupos_null_da_authelia_real() {
+    // A conta `blau` de produção não tem grupos e a Authelia
+    // responde `"groups": null` — a porta tem que aceitar.
+    let (addr, _chamadas) = spawn_userinfo_falso().await;
+    let (_tmp, config) = config_com_oidc(addr);
+    std::fs::create_dir_all(config.user_dir("maria").join("zotero")).unwrap();
+    let db = Database::init(&config.db_path).unwrap();
+    let app = create_app(config.clone(), db.clone()).await.unwrap();
+
+    let status = put_dav(app, "/dav/zotero/dela.pdf", "token-sem-grupo").await;
+    assert!(status.is_success(), "grupos null autentica: {status}");
+    let file = db
+        .get_file_by_storage_path("users/maria/zotero/dela.pdf")
+        .unwrap()
+        .expect("arquivo da maria indexado");
+    assert_eq!(file.user_id, "maria");
+}
+
+#[tokio::test]
+async fn test_oidc_payload_real_da_producao() {
+    let (addr, _chamadas) = spawn_userinfo_falso().await;
+    let (_tmp, config) = config_com_oidc(addr);
+    std::fs::create_dir_all(config.user_dir("blau").join("zotero")).unwrap();
+    let db = Database::init(&config.db_path).unwrap();
+    let app = create_app(config.clone(), db.clone()).await.unwrap();
+
+    let status = put_dav(app, "/dav/zotero/dela.pdf", "token-real").await;
+    assert!(status.is_success(), "payload real autentica: {status}");
 }
 
 #[tokio::test]
