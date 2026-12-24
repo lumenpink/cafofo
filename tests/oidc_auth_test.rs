@@ -148,7 +148,10 @@ async fn test_oidc_desligado_bearer_estranho_ignorado() {
     // Sem configuração OIDC, comportamento de hoje: o Bearer estranho
     // é ignorado e vale o fallback default (require_auth desligado).
     let status = put_dav(app, "/dav/zotero/paper.pdf", "qualquer").await;
-    assert!(status.is_success(), "sem porta OIDC, vale o de hoje: {status}");
+    assert!(
+        status.is_success(),
+        "sem porta OIDC, vale o de hoje: {status}"
+    );
 }
 
 #[tokio::test]

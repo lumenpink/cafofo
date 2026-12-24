@@ -292,7 +292,15 @@ async fn dedup_file_handler(
     headers: HeaderMap,
     Json(payload): Json<DedupFilePayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -598,7 +606,15 @@ async fn search_handler(
     headers: HeaderMap,
     Query(query): Query<SearchQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -811,7 +827,15 @@ async fn create_share_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateSharePayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1114,7 +1138,15 @@ async fn list_shared_folders_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1140,7 +1172,15 @@ async fn create_shared_folder_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateSharedFolderPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1188,7 +1228,15 @@ async fn grant_shared_folder_acl_handler(
     Path(slug): Path<String>,
     Json(payload): Json<GrantSharedFolderAclPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1402,7 +1450,15 @@ async fn list_pinned_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1436,7 +1492,15 @@ async fn pin_folder_handler(
     headers: HeaderMap,
     Json(payload): Json<PinFolderPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1481,7 +1545,15 @@ async fn unpin_folder_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1529,7 +1601,15 @@ async fn sync_manifest_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1611,7 +1691,15 @@ async fn sync_upload_handler(
     Path(path): Path<String>,
     body: axum::body::Bytes,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1666,7 +1754,15 @@ async fn list_conflicts_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1723,7 +1819,15 @@ async fn download_loser_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1771,7 +1875,15 @@ async fn restore_conflict_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1805,7 +1917,15 @@ async fn discard_conflict_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1836,7 +1956,15 @@ async fn get_retention_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1870,7 +1998,15 @@ async fn set_retention_handler(
     headers: HeaderMap,
     Json(payload): Json<RetentionPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1925,7 +2061,15 @@ async fn list_favorites_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1971,7 +2115,15 @@ async fn set_favorite_response(
     raw_path: &str,
     favorite: bool,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -2024,7 +2176,15 @@ async fn delete_everywhere_handler(
     Path(path): Path<String>,
     Query(query): Query<DeleteEverywhereQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -2101,7 +2261,15 @@ async fn list_tombstones_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -2155,7 +2323,15 @@ async fn ack_tombstones_handler(
     headers: HeaderMap,
     Json(payload): Json<AckTombstonesPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };

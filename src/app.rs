@@ -1,7 +1,5 @@
 use crate::api::{router as api_router, AppState};
-use crate::auth::{
-    audit_access, ensure_write_allowed, extract_identity, peer_ip_from_extensions,
-};
+use crate::auth::{audit_access, ensure_write_allowed, extract_identity, peer_ip_from_extensions};
 use crate::config::Config;
 use crate::db::Database;
 use crate::pipelines::start_pipeline_worker;
@@ -68,18 +66,12 @@ pub async fn create_app(
         let lock_system = lock_system.clone();
         async move {
             let peer_ip = peer_ip_from_extensions(req.extensions());
-            let identity = match extract_identity(
-                &config,
-                &db,
-                oidc.as_deref(),
-                peer_ip,
-                req.headers(),
-            )
-            .await
-            {
-                Ok(id) => id,
-                Err(err) => return err.into_http_response(),
-            };
+            let identity =
+                match extract_identity(&config, &db, oidc.as_deref(), peer_ip, req.headers()).await
+                {
+                    Ok(id) => id,
+                    Err(err) => return err.into_http_response(),
+                };
             // WebDAV fica fora do escopo read (#49); token rw lê e escreve
             // dentro do escopo da identidade, com ACL aplicada na camada
             // WebDAV (#51).

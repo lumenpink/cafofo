@@ -49,7 +49,15 @@ pub async fn list_files_handler(
     headers: HeaderMap,
     Query(query): Query<ListFilesQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -255,7 +263,15 @@ pub async fn raw_file_handler(
     headers: HeaderMap,
     axum::extract::Path(path): axum::extract::Path<String>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, state.oidc.as_deref(), peer_ip, &headers).await {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };

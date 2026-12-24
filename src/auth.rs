@@ -158,12 +158,7 @@ pub fn ensure_write_allowed(identity: &RequestIdentity) -> Result<(), Box<Respon
 /// token de serviço na tabela dele, porta OIDC na dela. Identidade
 /// comum (Remote-User) não é auditada, como sempre foi. Falha de
 /// auditoria não derruba a leitura.
-pub fn audit_access(
-    db: &Database,
-    identity: &RequestIdentity,
-    route: &str,
-    target: Option<&str>,
-) {
+pub fn audit_access(db: &Database, identity: &RequestIdentity, route: &str, target: Option<&str>) {
     if let Some(token) = &identity.service_token {
         let _ = db.registrar_acesso_service_token(token, route, target);
     } else if identity.via_oidc {
