@@ -1,10 +1,13 @@
 # Workflow unico de CI do cafofo — tudo roda no GitHub (checks E
 # builds); em casa e so delivery (Kombinat, sob despacho do Gossnab).
-# Contrato: docs/dev/ci-github-e-delivery.md (ticket #99).
+# Contrato: docs/dev/ci-github-e-delivery.md (tickets #99 e #139).
 # O workflow da forja (.forgejo/workflows) foi removido: nenhum job
-# roda na Gambi. Este workflow NAO publica nada e nao usa segredo de
-# casa — os builds sobem como artefatos do Actions, nomeados pela
-# VERSION canonica do commit (gost#87). O APK sobe com assinatura
+# roda na Gambi. Os builds sobem como artefatos do Actions, nomeados
+# pela VERSION canonica do commit (gost#87), e o job publish sobe o
+# pacote generico pra forja pelo molde do Lauda (pacote + notify
+# OIDC + bump depois da publicacao — decisao da dona de 2026-12-25,
+# ticket #139; a clausula do gossnab#111 de que a CI nao publica
+# nada esta revogada neste repo). O APK sobe com assinatura
 # descartavel de debug; a de release e aplicada pelo Kombinat na
 # delivery (cafofo#103, kombinat#75).
 name: CI
@@ -275,3 +278,409 @@ jobs:
       - name: "Build local Docker Image"
         run: |
           docker build -t cafofo:ci -f ./Dockerfile .
+
+  publish:
+    name: "Publish All Artifacts to Forgejo Generic Packages"
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [build-multiarch, build-apk]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
+    env:
+      GAMBI_2LP_IN_TOKEN: ${{ secrets.GAMBI_2LP_IN_TOKEN }}
+      # Coordenadas da forja por variáveis do repo (regra de
+      # desacoplamento): sem elas, o passo de publicação pula como
+      # verde.
+      FORGE_URL: ${{ vars.FORGE_URL }}
+      FORGE_REPO: ${{ vars.FORGE_REPO }}
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: "Configure Gambi Cargo Registry"
+        run: |
+          mkdir -p "$HOME/.cargo" "${CARGO_HOME:-$HOME/.cargo}"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
+      - name: "Determine Version & Release Metadata"
+        id: meta
+        run: |
+          RAW_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+          echo "version=${RAW_VER}" >> $GITHUB_OUTPUT
+
+      - name: "Download Multiarch Artifact"
+        uses: actions/download-artifact@v4
+        with:
+          name: cafofo-multiarch-${{ steps.meta.outputs.version }}
+          path: dist/packages
+
+      - name: "Download APK Artifact"
+        uses: actions/download-artifact@v4
+        with:
+          name: cafofo-apk-${{ steps.meta.outputs.version }}
+          path: apkdl
+
+      - name: "Download Site Artifact"
+        uses: actions/download-artifact@v4
+        with:
+          name: cafofo-site-${{ steps.meta.outputs.version }}
+          path: site
+
+      - name: "Publish All Artifacts Atomically to Forgejo Generic Packages"
+        id: pub
+        env:
+          GAMBI_2LP_IN_TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GAMBI_2LP_IN_TOKEN || secrets.FORGEJO_TOKEN }}
+        run: |
+          # O `cccp package upload` resolve host, owner e token a
+          # partir do remote `origin` do checkout — que no GitHub é
+          # o github.com, onde este job não tem token da forja: sem o
+          # ajuste, o upload morre sem credencial (molde do Lauda,
+          # ticket #264 dele). Apontar o origin pras coordenadas da
+          # forja vindas das variáveis do repo. Desacoplamento: sem
+          # as variáveis, este repo não é a fábrica e o passo pula
+          # como verde.
+          FORGE_URL="${FORGE_URL%/}"
+          if [ -z "$FORGE_URL" ] || [ -z "${FORGE_REPO:-}" ]; then
+            echo "FORGE_URL/FORGE_REPO não configuradas neste repo; publicação pulada (verde por desenho)."
+            exit 0
+          fi
+          git remote set-url origin "${FORGE_URL}/${FORGE_REPO}.git"
+          VERSION="${{ steps.meta.outputs.version }}"
+          for PKG in dist/packages/*; do
+            [ -f "$PKG" ] || continue
+            cccp package upload "$PKG" --version "$VERSION"
+          done
+          if [ ! -f apkdl/cafofo.apk ]; then
+            echo "❌ ERRO CRÍTICO: APK do artefato não encontrado em apkdl/cafofo.apk." >&2
+            exit 1
+          fi
+          cccp package upload apkdl/cafofo.apk --version "$VERSION"
+          # O bundle do site carrega o APK no caminho canônico
+          # (site/cafofo.apk), como no layout do repo.
+          cp apkdl/cafofo.apk site/cafofo.apk
+          if [ -d site ]; then
+            cccp package upload site --version "$VERSION"
+          fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: "Emit Artifact Descriptors"
+        if: steps.pub.outputs.published == 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          FORGE_URL="${FORGE_URL%/}"
+          OWNER="${FORGE_REPO%%/*}"
+          PKGNAME="${FORGE_REPO##*/}"
+          mkdir -p descriptors
+          emit() {
+            file="$1"; type="$2"
+            base="$(basename "$file")"
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            printf '{"type":"%s","name":"%s","version":"%s","location":"%s","digest":"%s"}\n' \
+              "$type" "$base" "$VERSION" \
+              "${FORGE_URL}/api/packages/${OWNER}/generic/${PKGNAME}/${VERSION}/${base}" \
+              "$digest" > "descriptors/${base}.json"
+          }
+          emit apkdl/cafofo.apk apk
+          for pkg in dist/packages/*; do
+            [ -f "$pkg" ] || continue
+            case "$pkg" in *SHA256SUMS) continue ;; esac
+            emit "$pkg" binary
+          done
+          ls -l descriptors/
+
+      - name: "Upload Artifact Descriptors"
+        if: steps.pub.outputs.published == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: descriptor-cafofo
+          path: descriptors/
+          if-no-files-found: error
+
+  notify:
+    name: "Notify Gossnab (ci_ready)"
+    needs: [publish]
+    if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && vars.GOSSNAB_URL != '' && vars.GOSSNAB_AUDIENCE != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: "Baixar os descritores dos artefatos"
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: descriptor-*
+          path: descriptors
+          merge-multiple: true
+
+      - name: "Montar o manifesto"
+        id: manifest
+        run: |
+          count=$(find descriptors -name '*.json' 2>/dev/null | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -gt 0 ]; then
+            jq -s '{repo: "${{ github.repository }}", sha: "${{ github.sha }}", artifacts: .}' descriptors/*.json > ci-manifest.json
+          fi
+
+      - name: "Publicar o manifesto na release latest"
+        if: steps.manifest.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "latest (CI)"
+          gh release edit latest --draft=false --prerelease=false
+          gh release upload latest ci-manifest.json --clobber
+
+      - name: "Notificar o Gossnab (ci_ready)"
+        if: steps.manifest.outputs.count != '0'
+        run: |
+          token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${{ vars.GOSSNAB_AUDIENCE }}" | jq -r .value)"
+          curl -fsS -X POST "${{ vars.GOSSNAB_URL }}/api/v1/webhooks/github" \
+            -H "X-GitHub-Event: ci_ready" \
+            -H "Authorization: Bearer $token" \
+            -H "Content-Type: application/json" \
+            --data-binary @ci-manifest.json
+
+  version-bump:
+    name: "Version Bump pós-publicação (cccp)"
+    if: github.server_url == 'https://github.com' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [publish]
+    container:
+      image: ghcr.io/lumenpink/gost-ci-wasm:latest
+    env:
+      GAMBI_2LP_IN_TOKEN: ${{ secrets.GAMBI_2LP_IN_TOKEN }}
+      # Coordenadas da forja por variáveis do repo (regra de
+      # desacoplamento): sem elas, o job pula como verde.
+      FORGE_URL: ${{ vars.FORGE_URL }}
+      FORGE_REPO: ${{ vars.FORGE_REPO }}
+      # Coordenadas do GitHub pelo contexto, pro poll do veredito:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: "Checkout repository (histórico completo e tags)"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: "Calcular versão pela regra do cccp e entregar via PR curto (gost#85)"
+        run: |
+          # Guarda anti-laço: o merge de um bump (ou qualquer [skip ci])
+          # não pode gerar um novo bump.
+          if echo "${{ github.event.head_commit.message }}" | grep -qiF "[skip ci]"; then
+            echo "HEAD já é merge de bump/[skip ci]; nada a fazer."
+            exit 0
+          fi
+
+          # Desacoplamento: as coordenadas da forja vêm de variáveis
+          # do repo — no GitHub, github.server_url e github.repository
+          # apontam pro GitHub, não pra forja. Sem as variáveis, este
+          # repo não é a fábrica e o job pula como verde (skip ≠
+          # falha). Com as variáveis setadas, a sonda de credencial
+          # abaixo segue ruidosa (ERR_BUMP_PUSH): fábrica configurada
+          # + falha = barulho, nunca silêncio.
+          FORGE_URL="${FORGE_URL%/}"
+          if [ -z "$FORGE_URL" ] || [ -z "${FORGE_REPO:-}" ]; then
+            echo "FORGE_URL/FORGE_REPO não configuradas neste repo; bump pulado (verde por desenho)."
+            exit 0
+          fi
+          API_ROOT="${FORGE_URL}/api/v1"
+          FORGE_REPO_PATH="/repos/${FORGE_REPO}"
+          FORGE_GIT_URL="${FORGE_URL}/${FORGE_REPO}.git"
+
+          # Sonda de credencial ANTES de qualquer escrita: sem uma
+          # credencial da forja válida, o job morre ruidoso aqui
+          # (ERR_BUMP_PUSH) e nada é publicado sem bump (gost#87).
+          FORGE_TOKEN=""
+          if [ -n "${GAMBI_2LP_IN_TOKEN:-}" ]; then
+            code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: token ${GAMBI_2LP_IN_TOKEN}" "${API_ROOT}/user" || true)"
+            if [ "$code" = "200" ]; then
+              FORGE_TOKEN="$GAMBI_2LP_IN_TOKEN"
+            fi
+          fi
+          if [ -z "$FORGE_TOKEN" ]; then
+            echo "❌ ERRO CRÍTICO (ERR_BUMP_PUSH): nenhuma credencial da esteira respondeu na API da forja; bump não entregue. Registre o secret GAMBI_2LP_IN_TOKEN no repo do GitHub." >&2
+            exit 1
+          fi
+          FORGE_LOGIN="$(curl -s -H "Authorization: token ${FORGE_TOKEN}" "${API_ROOT}/user" | sed -n 's/.*"login"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+          if [ -z "$FORGE_LOGIN" ]; then
+            echo "❌ ERRO CRÍTICO (ERR_BUMP_PUSH): não foi possível ler o login do ator na API da forja." >&2
+            exit 1
+          fi
+          echo "Ator da forja neste job: ${FORGE_LOGIN}"
+
+          # O push da branch de bump vai pra forja por um remote
+          # próprio autenticado, derivado da URL git vinda das
+          # variáveis; o origin deste checkout é o espelho do
+          # GitHub e não recebe a branch de bump.
+          FORGE_GIT_SCHEME="${FORGE_GIT_URL%%://*}"
+          FORGE_GIT_HOSTPATH="${FORGE_GIT_URL#*://}"
+          git remote add forge "${FORGE_GIT_SCHEME}://${FORGE_LOGIN}:${FORGE_TOKEN}@${FORGE_GIT_HOSTPATH}"
+
+          OLD_VERSION="$(tr -d '[:space:]' < VERSION)"
+          cccp gen-version -f dev -w
+          NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
+
+          if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
+            echo "Versão já sincronizada ($NEW_VERSION); nenhum commit necessário."
+            exit 0
+          fi
+
+          git config user.name "Cafofo Version Bot"
+          git config user.email "bot@2lp.in"
+
+          NNN="$(printf '%s' "$NEW_VERSION" | sed -nE 's/.*-dev\.([0-9]+).*/\1/p')"
+          if [ -z "$NNN" ]; then
+            echo "❌ ERRO CRÍTICO: versão calculada sem -dev.NNN: $NEW_VERSION" >&2
+            exit 1
+          fi
+          BUMP_BRANCH="chore/version-bump-${NNN}"
+
+          # A protection da main recusa push direto: o commit de bump
+          # nasce na branch curta e volta por PR. A mensagem do
+          # commit NÃO carrega [skip ci] de propósito: quem carrega
+          # é a mensagem do merge, senão a CI do próprio PR de bump
+          # seria pulada e o laço nunca fecharia.
+          if git ls-remote --exit-code forge "refs/heads/${BUMP_BRANCH}" >/dev/null 2>&1; then
+            git fetch --quiet forge "$BUMP_BRANCH"
+            BUMP_SHA="$(git rev-parse FETCH_HEAD)"
+            echo "Branch de bump já existia; reutilizando head ${BUMP_SHA}."
+          else
+            git checkout -b "$BUMP_BRANCH"
+            git add -u
+            git commit -m "chore(version): bump para ${NEW_VERSION} (ref #139)"
+            git push forge "$BUMP_BRANCH"
+            BUMP_SHA="$(git rev-parse HEAD)"
+          fi
+          echo "✓ Commit de bump em ${BUMP_BRANCH} (${BUMP_SHA})."
+
+          # O laço se fecha AQUI (molde do Lauda): o auto-merge
+          # nativo da forja não lê os checks do GitHub (o status
+          # combinado do head fica vazio). Este job lê o veredito do
+          # run no GitHub pro head exato e, verde, mergeia ele mesmo
+          # pela API da forja.
+          export FORGE_TOKEN API_ROOT BUMP_BRANCH BUMP_SHA NEW_VERSION
+          export REPO_PATH="$FORGE_REPO_PATH"
+          node --input-type=module <<'NODEEOF'
+          const apiRoot = process.env.API_ROOT;
+          const repo = process.env.REPO_PATH;
+          const token = process.env.FORGE_TOKEN;
+          const branch = process.env.BUMP_BRANCH;
+          const sha = process.env.BUMP_SHA;
+          const version = process.env.NEW_VERSION;
+          const ghRepo = process.env.GH_REPOSITORY;
+          const ghToken = process.env.GH_TOKEN;
+
+          async function api(method, path, body) {
+            const res = await fetch(`${apiRoot}${path}`, {
+              method,
+              headers: {
+                Authorization: `token ${token}`,
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: body ? JSON.stringify(body) : undefined,
+            });
+            const text = await res.text();
+            let json = null;
+            try { json = text ? JSON.parse(text) : null; } catch { /* corpo vazio */ }
+            return { status: res.status, json, text };
+          }
+
+          async function gh(path) {
+            const res = await fetch(`https://api.github.com${path}`, {
+              headers: {
+                Authorization: `Bearer ${ghToken}`,
+                Accept: "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+              },
+            });
+            const text = await res.text();
+            let json = null;
+            try { json = text ? JSON.parse(text) : null; } catch { /* corpo vazio */ }
+            return { status: res.status, json, text };
+          }
+
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+          const me = await api("GET", "/user");
+          console.log(`Ator da forja neste job: ${me.json?.login ?? "desconhecido"}`);
+
+          let pr = null;
+          const list = await api("GET", `${repo}/pulls?state=all&limit=50`);
+          const daBranch = Array.isArray(list.json)
+            ? list.json.filter((p) => p.head && p.head.ref === branch)
+            : [];
+          const jaMergeado = daBranch.find((p) => p.merged);
+          if (jaMergeado) {
+            console.log(`PR de bump #${jaMergeado.number} (${branch}) já mergeado; nada a fazer.`);
+            process.exit(0);
+          }
+          pr = daBranch.find((p) => p.state === "open") ?? null;
+          if (pr) {
+            console.log(`PR de bump já aberto: #${pr.number} (${branch}); reutilizando.`);
+          } else {
+            const created = await api("POST", `${repo}/pulls`, {
+              title: `chore(version): bump para ${version} (ref #139)`,
+              body: "PR automático do job `version-bump` (ticket #139).\n\nDevolve à main a versão calculada pelo cccp, pela rota do PR curto (gost#85): a protection da main recusa push direto.\n\nQuem mergeia é o próprio job, depois de ler o veredito `success` do run deste workflow no GitHub pro head exato desta branch (a forja não lê os checks do GitHub, então o auto-merge nativo dela não é confiável aqui). A mensagem do merge carrega `[skip ci]` pra cadeia de bumps terminar aqui.",
+              head: branch,
+              base: "main",
+            });
+            if (created.status < 200 || created.status >= 300) {
+              console.error(`❌ Falha ao abrir o PR de bump: HTTP ${created.status}: ${created.text}`);
+              process.exit(1);
+            }
+            pr = created.json;
+            console.log(`PR de bump aberto: #${pr.number} (${branch}).`);
+          }
+
+          // Poll do veredito no GitHub: a branch chega pelo espelho
+          // (pode demorar) e o run leva o tempo do job test. Teto de
+          // 75 min; estourar é ERR_BUMP_PUSH, nunca merge no escuro.
+          const deadline = Date.now() + 75 * 60 * 1000;
+          let verdict = null;
+          while (Date.now() < deadline) {
+            const runs = await gh(`/repos/${ghRepo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=10`);
+            const run = (runs.json?.workflow_runs ?? []).find((r) => r.head_sha === sha);
+            if (run && run.status === "completed") {
+              verdict = run.conclusion;
+              break;
+            }
+            await sleep(60 * 1000);
+          }
+          if (verdict !== "success") {
+            console.error(`❌ ERRO CRÍTICO (ERR_BUMP_PUSH): veredito do GitHub pro head ${sha} não é success (obtido: ${verdict ?? "teto do poll sem run concluído"}); PR #${pr.number} deixado aberto, bump não mergeado.`);
+            process.exit(1);
+          }
+          console.log(`✓ Veredito do GitHub pro head ${sha}: success. Mergeando o PR #${pr.number} pela API da forja...`);
+
+          const merge = await api("POST", `${repo}/pulls/${pr.number}/merge`, {
+            Do: "merge",
+            MergeTitleField: `chore(version): bump para ${version} (ref #139) [skip ci]`,
+            MergeMessageField: `Merge feito pelo próprio job version-bump (#139), com o veredito success lido no run do GitHub do head ${sha}.`,
+            head_commit_id: sha,
+            delete_branch_after_merge: true,
+          });
+          if (merge.status < 200 || merge.status >= 300) {
+            console.error(`❌ ERRO CRÍTICO (ERR_BUMP_PUSH): merge do PR #${pr.number} recusado: HTTP ${merge.status}: ${merge.text}`);
+            process.exit(1);
+          }
+          const check = await api("GET", `${repo}/pulls/${pr.number}`);
+          if (!check.json?.merged) {
+            console.error(`❌ ERRO CRÍTICO (ERR_BUMP_PUSH): merge do PR #${pr.number} não confirmado na leitura de volta (merged != true).`);
+            process.exit(1);
+          }
+          console.log(`✓ PR #${pr.number} mergeado (merge commit ${check.json.merge_commit_sha}); VERSION da main agora é ${version}.`);
+          NODEEOF
