@@ -111,3 +111,12 @@ e da flag `dry_run`.
 | --- | --- | --- |
 | `CAFOFO_RECONCILE_INTERVAL_SECS` | `0` (desligado) | Intervalo da varredura periódica no servidor |
 | `CAFOFO_RECONCILE_STABILITY_MS` | `1000` | Janela entre as duas leituras da checagem de estabilidade |
+
+## Estado
+
+Entregue no #143 (ciclo DD-TDD completo, laudo na ph9): núcleo,
+CLI e opção periódica no ar, com os 12 casos cobertos em
+`tests/reconciliacao_test.rs` (27 testes) e a rodada de mutação
+da ph7 registrada no laudo do ticket. O aceite com o acervo real
+(dry-run sobre cópia, Drive e Zotero lendo) acontece na virada
+do tulipa-infra#492, que é quem usa o `--apply`.
