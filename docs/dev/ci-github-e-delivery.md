@@ -4,7 +4,9 @@ Contrato permanente de como a CI do cafofo roda e de como os artefatos
 chegam à entrega. Substitui o desenho da onda 2 (ticket #92: checks no
 GitHub, publicação em casa) pelo desenho fechado em 2026-12-20
 (ticket #99): **tudo roda no GitHub — checks e builds — e em casa é só
-delivery**.
+delivery**. A publicação do pacote na forja foi revista em 2026-12-25
+(ticket #139, decisão da dona): a CI publica o pacote genérico pelo
+molde do Lauda e notifica o Gossnab — a entrega segue em casa.
 
 ## Papéis das forjas
 
@@ -16,10 +18,15 @@ delivery**.
   alimentado por push mirror da Gambi. O Actions do espelho está
   habilitado (repo criado por push mirror nasce com Actions
   desabilitado; habilitado via API em 2026-12-16, no ticket #92).
-- **Em casa é só delivery**: quem publica é o Kombinat, sob despacho do
-  Gossnab (Banca pros binários, Pratilera pro APK, Cloudflare Pages pro
-  site, stack no obizero pro serviço — `.gost/delivery.toml`). A CI não
-  publica nada e **não regrava nada na forja** (decisão do gossnab#111).
+- **Em casa é só delivery**: quem entrega é o Kombinat, sob despacho
+  do Gossnab (Banca pros binários, Pratilera pro APK, Cloudflare Pages
+  pro site, stack no obizero pro serviço — `.gost/delivery.toml`).
+  Quem **publica o pacote** é a CI, pelo molde do Lauda (job
+  `publish` + `notify` OIDC + `version-bump` depois da publicação):
+  a cláusula do gossnab#111 de que "a CI não publica nada" foi
+  revogada neste repo pela decisão da dona de 2026-12-25 (ticket
+  #139) — o desenho anterior deixava a VERSION andar sem pacote
+  publicado (a versão fantasma do gossnab#135).
 
 ## Workflow único
 
@@ -50,6 +57,26 @@ Jobs:
 - `build-container` — só o `docker build` da imagem do serviço (prova
   de que o Dockerfile constrói). **Sem push**: o destino da imagem pra
   CD é parte da pendência de contrato de entrega, abaixo.
+- `publish` — a jusante dos dois builds (`needs: [build-multiarch,
+  build-apk]`), baixa os artefatos e sobe o **pacote genérico** pra
+  forja via `cccp package upload` (arquivos de `dist/packages/`, o
+  `cafofo.apk` e o bundle de `site/` com o APK no caminho canônico),
+  na versão do `VERSION` do commit, emitindo os descritores dos
+  artefatos (`descriptor-cafofo`). As coordenadas da forja vêm das
+  variáveis do repo (`FORGE_URL`/`FORGE_REPO`); sem elas, o passo
+  pula como verde (desacoplamento).
+- `notify` — monta o `ci-manifest.json` dos descritores, publica na
+  release `latest` do GitHub e chama o receptor `ci_ready` do
+  Gossnab com o token **OIDC** efêmero do run (molde do
+  gossnab#119/#120; sem segredo compartilhado). Destino e audiência
+  por variáveis (`GOSSNAB_URL`/`GOSSNAB_AUDIENCE`); sem elas, o job
+  nem entra.
+- `version-bump` — **depois** do publish (`needs: [publish]`):
+  calcula a próxima versão dev pelo cccp e devolve à main pela rota
+  do PR curto (gost#85), mergeando ele mesmo com o veredito verde do
+  GitHub pro head exato; o merge carrega `[skip ci]`. Bump antes da
+  publicação é o mecanismo da versão fantasma (gossnab#135) — a
+  ordem aqui é a trava.
 
 Todos os jobs têm a guarda
 `if: github.server_url == 'https://github.com'` (se a Forgejo ler o
@@ -123,38 +150,38 @@ delivery, não a CI.
 
 ## Pendências nomeadas (entrega)
 
-O workflow constrói e nomeia os artefatos; a **entrega** deles a partir
-do GitHub depende de peças da frente de CI externa, registradas aqui
-pra não serem improvisadas:
+As três pendências originais desta seção foram **resolvidas pelo
+ticket #139** (2026-12-25), pelo molde do Lauda:
 
-1. **Job `notify`** — a última fase da CI avisa o Gossnab uma única vez
-   por (repo, SHA) com o manifesto de artefatos (receptor pronto:
-   gossnab#111, contrato em `docs/api-and-contracts.md` §4.2.1 do
-   gossnab). O **molde** canônico do job é o **gossnab#112, ainda
-   aberto**: sem molde, este workflow não tem job de notify — nenhum
-   webhook improvisado no lugar.
-2. **Segredo de notificação** — o workflow assina o notify com
-   `GOSSNAB_GITHUB_WEBHOOK_SECRET`, que precisa estar cadastrado nos
-   Actions secrets do espelho. A provisão é fatia separada (dependência
-   nomeada no gossnab#111).
-3. **Fonte de busca da entrega** — hoje o `kn delivery` resolve os
-   artefatos por (app, versão) a partir dos pacotes genéricos da
-   Gambi. Onde o Kombinat busca os artefatos construídos no GitHub (o
-   `location` de cada artefato do manifesto do gossnab#111) é contrato
-   da frente de CI externa, ainda não estabelecido. Vale também pro
+1. **Job `notify`** — o molde canônico pousou: é o notify OIDC do
+   gossnab#119/#120 (o desenho HMAC do gossnab#112 foi superado
+   antes de nascer). O job existe e segue o molde, sem webhook
+   improvisado.
+2. **Segredo de notificação** — aposentado pelo OIDC: não há
+   `GOSSNAB_GITHUB_WEBHOOK_SECRET`; a autenticação é o token
+   efêmero do próprio run. O que a esteira precisa é o secret
+   `GAMBI_2LP_IN_TOKEN` nos Actions secrets do espelho (publicação
+   do pacote e o PR de bump), registrado por quem detém a
+   credencial — sem ele, publish e bump morrem ruidosos
+   (`ERR_BUMP_PUSH`), por desenho.
+3. **Fonte de busca da entrega** — estabelecida: o `kn delivery`
+   resolve os artefatos por (app, versão) a partir do **pacote
+   genérico da forja** que o job `publish` sobe; o `location` de
+   cada descritor aponta pra esse pacote. Segue em aberto só o
    destino da imagem de contêiner do `build-container`.
 
-Enquanto essas peças não pousam, a prova deste desenho é o workflow:
-run verde no GitHub produzindo os artefatos nomeados pela canônica.
-Entrega a partir dos builds do GitHub **não** está fechada — quem
-afirmar o contrário está lendo verde no meio da cadeia.
+A prova deste desenho continua sendo a ponta: pacote publicado na
+versão do commit, despacho do Gossnab e o índice da Pratilera com a
+entrada `in.twolp.cafofo` — verde no meio da cadeia não é entrega.
 
 ## Contratos em teste
 
 - `tests/github_workflow_test.rs` — trava este desenho: workflow único
   no GitHub, `.forgejo/workflows` ausente, jobs e guardas, artefatos
-  nomeados pela canônica, gate do gost#87, nenhuma publicação nem
-  segredo de casa no workflow, armadilhas acima.
+  nomeados pela canônica, gate do gost#87, a esteira de publicação
+  do molde do Lauda (publish/notify/bump na ordem certa) e as
+  proibições que restam (sem push de imagem, sem token legado, sem
+  segredo de webhook), armadilhas acima.
 - `tests/distribution_contract_test.rs` e
   `tests/canonical_apk_version_test.rs` — os trechos de workflow
   apontam pra `.github/workflows/ci.yml`.
@@ -168,6 +195,7 @@ afirmar o contrário está lendo verde no meio da cadeia.
   (a proibição de `permissions:` era do parser da Forgejo) e
   `tests/test-ci-deploy-banca-dispatch.sh` (a fiação do ticket #85 —
   publish da CI pra Banca via `notify-banca.sh` — foi aposentada pela
-  decisão do gossnab#111: a CI não publica; quem despacha a entrega é
-  o Gossnab). O script `scripts/notify-banca.sh` permanece no repo
-  como ferramenta manual da Banca.
+  decisão do gossnab#111; no desenho do #139 quem despacha a entrega
+  segue sendo o Gossnab, agora avisado pelo notify OIDC). O script
+  `scripts/notify-banca.sh` permanece no repo como ferramenta manual
+  da Banca.
