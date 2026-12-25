@@ -2,8 +2,11 @@
 //!
 //! 1. par do Zotero (.zip/.prop) como unidade;
 //! 2. arquivo em escrita só registra estável (tamanho+mtime);
-//! 3. tombstone ativo não ressuscita;
-//! 4. hash igual em outro caminho = zona cinzenta, sem duplicar;
+//! 3. tombstone × arquivo no disco: o arquivo fica — registra e o
+//!    tombstone é superado (correção da Lumen, comentário 26527);
+//! 4. hash igual em outro caminho = mesmo conteúdo: registra o novo
+//!    caminho vinculado, com hard link pro físico já registrado
+//!    (correção da Lumen, comentário 26527);
 //! 5. dono derivado de users/<user_id>/; fora disso, sem dono;
 //! 6. registro sem arquivo é só reportado, nunca apagado;
 //! 7. temporários e ocultos ignorados;
@@ -80,7 +83,11 @@ fn par_zotero_incompleto_nao_registra_e_completo_registra() {
         .unwrap()
         .is_none());
 
-    grava(&storage, "users/lumen/zotero/ABCD1234.prop", b"prop-do-item");
+    grava(
+        &storage,
+        "users/lumen/zotero/ABCD1234.prop",
+        b"prop-do-item",
+    );
     let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
     assert!(rel.par_zotero_incompleto.is_empty(), "relatório: {rel:?}");
     assert!(b
@@ -107,7 +114,10 @@ fn arquivo_em_escrita_fica_instavel_e_registra_quando_estabiliza() {
     let flag = escrevendo.clone();
     let alvo = fisico.clone();
     let escritor = std::thread::spawn(move || {
-        let mut f = std::fs::OpenOptions::new().append(true).open(&alvo).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&alvo)
+            .unwrap();
         while flag.load(Ordering::SeqCst) {
             f.write_all(b"x").unwrap();
             f.sync_all().unwrap();
@@ -146,39 +156,50 @@ fn arquivo_em_escrita_fica_instavel_e_registra_quando_estabiliza() {
         .is_some());
 }
 
-// --- Caso 3: tombstone não ressuscita ---------------------------------
+// --- Caso 3: arquivo no disco vence o tombstone (só no reconcile) ----
 
 #[test]
-fn tombstone_ativo_nao_ressuscita() {
+fn arquivo_no_disco_vence_tombstone_e_registra() {
     let b = bancada();
     let storage = b.config.storage_dir.clone();
     let agora = cafofo::conflicts::now_ms();
     b.db.create_tombstone(
         "lumen",
-        "Drive/apagado.txt",
+        "Drive/restaurado.txt",
         None,
         agora,
         agora + 86_400_000,
         None,
     )
     .unwrap();
-    grava(&storage, "users/lumen/Drive/apagado.txt", b"ressuscitado?");
+    // Backup restaurado trouxe o arquivo de volta de propósito:
+    grava(&storage, "users/lumen/Drive/restaurado.txt", b"voltei");
 
     let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
-    assert!(rel
-        .tombstoned
-        .contains(&"users/lumen/Drive/apagado.txt".to_string()));
+    assert!(
+        rel.restaurados_sobre_tombstone
+            .contains(&"users/lumen/Drive/restaurado.txt".to_string()),
+        "relatório: {rel:?}"
+    );
     assert!(b
         .db
-        .get_file_by_storage_path("users/lumen/Drive/apagado.txt")
+        .get_file_by_storage_path("users/lumen/Drive/restaurado.txt")
+        .unwrap()
+        .is_some());
+    // Tombstone superado/removido:
+    assert!(b
+        .db
+        .get_tombstone("lumen", "Drive/restaurado.txt", cafofo::conflicts::now_ms())
         .unwrap()
         .is_none());
 }
 
-// --- Caso 4: hash duplicado em outro caminho = zona cinzenta ----------
+// --- Caso 4: hash igual em outro caminho = mesmo conteúdo vinculado ---
 
 #[test]
-fn hash_igual_em_outro_caminho_vai_pra_zona_cinzenta() {
+fn hash_igual_em_outro_caminho_registra_vinculado_com_hard_link() {
+    use std::os::unix::fs::MetadataExt;
+
     let b = bancada();
     let storage = b.config.storage_dir.clone();
     let conteudo = b"mesmo conteudo nos dois caminhos";
@@ -193,18 +214,38 @@ fn hash_igual_em_outro_caminho_vai_pra_zona_cinzenta() {
     )
     .unwrap();
     grava(&storage, "users/lumen/Drive/copia.txt", conteudo);
+    let inode_antes = std::fs::metadata(storage.join("users/lumen/Drive/copia.txt"))
+        .unwrap()
+        .ino();
+    let inode_original = std::fs::metadata(storage.join("users/lumen/Drive/original.txt"))
+        .unwrap()
+        .ino();
+    assert_ne!(inode_antes, inode_original);
 
     let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
     assert!(
-        rel.zona_cinzenta_hash_duplicado
+        rel.vinculados_mesmo_conteudo
             .contains(&"users/lumen/Drive/copia.txt".to_string()),
         "relatório: {rel:?}"
     );
-    assert!(b
-        .db
-        .get_file_by_storage_path("users/lumen/Drive/copia.txt")
+    assert!(rel.link_falhou.is_empty(), "relatório: {rel:?}");
+
+    // Segundo caminho visível no banco, com o mesmo hash:
+    let rec =
+        b.db.get_file_by_storage_path("users/lumen/Drive/copia.txt")
+            .unwrap()
+            .expect("cópia registrada");
+    assert_eq!(rec.sha256, sha256_hex(conteudo));
+
+    // Bytes não duplicados: mesmo inode (hard link) e conteúdo legível.
+    let inode_depois = std::fs::metadata(storage.join("users/lumen/Drive/copia.txt"))
         .unwrap()
-        .is_none());
+        .ino();
+    assert_eq!(inode_depois, inode_original);
+    assert_eq!(
+        std::fs::read(storage.join("users/lumen/Drive/copia.txt")).unwrap(),
+        conteudo
+    );
 }
 
 // --- Caso 5: dono derivado do diretório -------------------------------
@@ -223,7 +264,11 @@ fn arquivo_fora_de_diretorio_de_usuario_nao_registra() {
             .contains(&"shared/pasta/partilhado.txt".to_string()),
         "{rel:?}"
     );
-    assert!(b.db.get_file_by_storage_path("solto.txt").unwrap().is_none());
+    assert!(b
+        .db
+        .get_file_by_storage_path("solto.txt")
+        .unwrap()
+        .is_none());
     assert!(b
         .db
         .get_file_by_storage_path("shared/pasta/partilhado.txt")

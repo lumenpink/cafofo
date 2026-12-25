@@ -48,9 +48,8 @@ rodada, no mesmo molde.
   sobre este mesmo núcleo. (Correção de rumo da Lumen, 25/12/2026,
   comentário 26519 do #143.)
 - **Nada é apagado.** Registro sem arquivo é só reportado.
-- **Zona cinzenta não se resolve sozinha.** Hash já registrado em
-  outro caminho e par do Zotero incompleto vão pro relatório, pra
-  decisão humana.
+- **Par do Zotero incompleto não se resolve sozinho:** vai pro
+  relatório, pra decisão humana.
 
 ## Os 12 casos de borda
 
@@ -61,9 +60,19 @@ rodada, no mesmo molde.
 2. **Arquivo em escrita:** só registra com tamanho e mtime iguais em
    duas leituras separadas pela janela de estabilidade da rodada;
    instável fica pra próxima rodada e consta no relatório.
-3. **Tombstones:** caminho com tombstone ativo não ressuscita.
-4. **Hash duplicado:** hash igual ao de um registro em outro caminho
-   não duplica — relatório, zona cinzenta.
+3. **Tombstone × arquivo no disco:** quem vence é o estado atual —
+   se tá no disco, fica. A reconciliação registra o arquivo e o
+   tombstone é superado (removido). Um backup restaurado pode trazer
+   o arquivo de volta de propósito; tombstone não veta recuperação.
+   Vale só pra reconciliação: o anti-ressurreição de uploads
+   WebDAV/sync (#67) não muda. (Correção da Lumen, 25/12/2026,
+   comentário 26527 do #143.)
+4. **Hash igual em outro caminho:** é o mesmo conteúdo — como no
+   WebDAV ("hash igual faz link igual"). O novo caminho registra com
+   o mesmo sha256 e a cópia física recém-chegada é substituída por
+   hard link pro arquivo físico já registrado (sem duplicar bytes).
+   Se o hard link falhar, mantém a cópia, registra mesmo assim e
+   anota em `link_falhou`. (Correção da Lumen, comentário 26527.)
 5. **Dono do órfão:** derivado de `users/<user_id>/…`. Fora de
    qualquer diretório de usuário (inclui `shared/`, cujo dono não se
    deriva do caminho — no WebDAV quem registra é quem fez upload) não
@@ -89,10 +98,12 @@ rodada, no mesmo molde.
 ## Relatório
 
 Estrutura serializável (`ReconcileReport`) com uma lista de caminhos
-por categoria: `registrados`, `ja_registrados`, `instaveis`,
-`tombstoned`, `zona_cinzenta_hash_duplicado`,
+por categoria: `registrados`, `ja_registrados`,
+`vinculados_mesmo_conteudo`, `link_falhou`,
+`restaurados_sobre_tombstone`, `instaveis`,
 `par_zotero_incompleto`, `sem_dono`, `registro_sem_arquivo`,
-`ignorados`, `symlink_para_fora` e `erros`, além do total visitado.
+`ignorados`, `symlink_para_fora` e `erros`, além do total visitado
+e da flag `dry_run`.
 
 ## Configuração
 
