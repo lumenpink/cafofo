@@ -196,9 +196,11 @@ fn test_package_apk_validates_sovereign_signature() {
 fn test_banca_dispatch_contract() {
     // O script notify-banca.sh permanece como ferramenta da Banca e
     // mantém a chamada de dispatch autenticada (contrato do #85 no
-    // nível do script). O que o ticket #99 aposentou é a FIAÇÃO na CI:
-    // pelo desenho do gossnab#111 a CI não publica nem despacha pra
-    // Banca — quem despacha a entrega é o Gossnab, pro Kombinat.
+    // nível do script). A fiação da CI mudou no ticket #139 (decisão
+    // da dona de 2026-12-25, molde do Lauda): a CI publica o pacote
+    // e notifica o Gossnab (ci_ready OIDC), e quem despacha a
+    // entrega pra Banca/Pratilera é o Gossnab, pro Kombinat — o
+    // dispatch direto pra Banca segue fora do workflow.
     let script_path = Path::new("scripts/package-apk.sh");
     assert!(script_path.exists());
     let script_content = std::fs::read_to_string(script_path).expect("Falha ao ler package-apk.sh");
@@ -219,11 +221,15 @@ fn test_banca_dispatch_contract() {
     let workflow_content = std::fs::read_to_string(workflow_path).expect("Falha ao ler ci.yml");
     assert!(
         !workflow_content.contains("GIT_2LP_TOKEN"),
-        ".github/workflows/ci.yml não propaga token da forja: a CI não publica (gossnab#111)"
+        ".github/workflows/ci.yml não usa o token legado GIT_2LP_TOKEN: a publicação usa o token da forja dos secrets do repo (molde do Lauda, #139)"
     );
     assert!(
         !workflow_content.contains("notify-banca"),
-        ".github/workflows/ci.yml não despacha pra Banca: a entrega é do Kombinat (gossnab#111)"
+        ".github/workflows/ci.yml não despacha direto pra Banca: quem despacha a entrega é o Gossnab, pro Kombinat (#139)"
+    );
+    assert!(
+        workflow_content.contains("webhooks/github"),
+        ".github/workflows/ci.yml notifica o Gossnab pelo receptor ci_ready (molde do Lauda, #139)"
     );
 }
 
@@ -271,7 +277,7 @@ fn test_ci_deploy_apk_job_contract() {
     );
     assert!(
         !deploy_apk_block.contains("cccp package upload"),
-        "build-apk não publica mais pros pacotes da forja: a CI não regrava nada na forja (gossnab#111)"
+        "build-apk não publica pros pacotes da forja: quem publica é o job publish, a jusante dos builds (molde do Lauda, #139)"
     );
     assert!(
         deploy_apk_block.contains("10485760"),

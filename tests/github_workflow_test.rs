@@ -1,11 +1,15 @@
 //! Contrato da CI no GitHub e da delivery em casa (ticket #99,
-//! desenho de 2026-12-20) — ver `docs/dev/ci-github-e-delivery.md`.
+//! desenho de 2026-12-20; publicação revista no ticket #139, decisão
+//! da dona de 2026-12-25) — ver `docs/dev/ci-github-e-delivery.md`.
 //!
-//! Trava o desenho novo: tudo roda no GitHub (checks E builds) num
+//! Trava o desenho: tudo roda no GitHub (checks E builds) num
 //! workflow único, `.forgejo/workflows` não existe mais, os artefatos
-//! são nomeados pela VERSION canônica e o workflow não publica nada
-//! nem usa segredo de casa — quem entrega é o Kombinat, sob despacho
-//! do Gossnab.
+//! são nomeados pela VERSION canônica e a CI publica o pacote
+//! genérico na forja pelo molde do Lauda (pacote + notify OIDC +
+//! bump depois da publicação) — quem entrega segue sendo o
+//! Kombinat, sob despacho do Gossnab. A cláusula antiga de "a CI
+//! não publica nada" (gossnab#111) foi revogada pela decisão de
+//! 2026-12-25 nos repos cafofo e mandu.
 
 use std::fs;
 use std::path::Path;
@@ -42,6 +46,10 @@ fn workflow_tem_os_quatro_jobs() {
         "build-multiarch:",
         "build-apk:",
         "build-container:",
+        // A esteira de publicação do molde do Lauda (ticket #139).
+        "publish:",
+        "notify:",
+        "version-bump:",
     ] {
         assert!(w.contains(job), "workflow deve declarar o job {job}");
     }
@@ -220,40 +228,97 @@ fn build_container_so_constroi_sem_push() {
 }
 
 #[test]
-fn workflow_nao_publica_nem_usa_segredos_de_casa() {
+fn workflow_publica_pelo_molde_do_lauda_sem_vazar_casa() {
+    // Decisão da dona (2026-12-25, ticket #139): a CI publica o
+    // pacote genérico na forja pelo molde do Lauda — a cláusula do
+    // gossnab#111 ("a CI não publica nada") está revogada neste
+    // repo. O que segue proibido é o que vaza casa ou atalha a
+    // entrega: push de imagem, token de Cloudflare, o segredo de
+    // webhook aposentado pelo OIDC, credencial de registro em
+    // arquivo e o dispatch legado pra Banca.
     let w = workflow();
     for proibido in [
-        "secrets.",
-        "GAMBI_2LP_IN_TOKEN",
         "GIT_2LP_TOKEN",
         "CLOUDFLARE_API_TOKEN",
-        "cccp package upload",
         "docker push",
         "notify-banca",
         "credentials.toml",
+        "GOSSNAB_GITHUB_WEBHOOK_SECRET",
     ] {
         assert!(
             !w.contains(proibido),
-            "workflow não deve conter '{proibido}': a CI não publica e não \
-             regrava nada na forja (gossnab#111); quem entrega é o Kombinat"
+            "workflow não deve conter '{proibido}': a publicação é pelo \
+             molde do Lauda (pacote + notify OIDC, ticket #139) e quem \
+             entrega é o Kombinat"
         );
     }
+    // E o molde está inteiro: job publish a jusante dos builds, com
+    // upload via cccp e as coordenadas da forja por variáveis do
+    // repo (desacoplamento: sem elas, o passo pula como verde).
+    let publish = bloco_job(&w, "publish:", Some("notify:"));
+    assert!(
+        publish.contains("needs: [build-multiarch, build-apk]"),
+        "publish depende dos dois builds de artefato"
+    );
+    assert!(
+        publish.contains("cccp package upload"),
+        "publish sobe os artefatos pros pacotes genéricos da forja via cccp"
+    );
+    assert!(
+        publish.contains("vars.FORGE_URL") && publish.contains("vars.FORGE_REPO"),
+        "as coordenadas da forja vêm de variáveis do repo (desacoplamento)"
+    );
+    assert!(
+        publish.contains("descriptor-cafofo"),
+        "publish emite os descritores dos artefatos pro manifesto do notify"
+    );
 }
 
 #[test]
-fn workflow_ainda_nao_tem_notify_molde_pendente() {
-    // O job notify é o molde do gossnab#112, ainda aberto. Enquanto o
-    // molde não existe, o workflow não improvisa webhook próprio —
-    // este teste cai de propósito quando o #112 pousar e o notify
-    // entrar pelo molde.
+fn workflow_tem_notify_oidc_do_molde() {
+    // O molde que o antigo teste esperava pousou: é o notify OIDC
+    // do gossnab#119/#120 (o segredo HMAC do #112 foi aposentado
+    // antes de nascer). O job monta o ci-manifest dos descritores,
+    // publica na release latest e chama o receptor ci_ready com o
+    // token OIDC efêmero do próprio run.
     let w = workflow();
+    let notify = bloco_job(&w, "notify:", Some("version-bump:"));
     assert!(
-        !w.contains("webhooks/github"),
-        "sem notify improvisado: o molde é o gossnab#112 (pendente)"
+        notify.contains("needs: [publish]"),
+        "notify depende do publish (o manifesto descreve o pacote publicado)"
     );
     assert!(
-        !w.contains("GOSSNAB_GITHUB_WEBHOOK_SECRET"),
-        "o segredo de notificação entra junto do molde do gossnab#112"
+        notify.contains("webhooks/github") && notify.contains("ci_ready"),
+        "notify chama o receptor ci_ready do Gossnab"
+    );
+    assert!(
+        notify.contains("id-token: write"),
+        "notify pede o token OIDC do run (sem segredo compartilhado)"
+    );
+    assert!(
+        notify.contains("vars.GOSSNAB_URL") && notify.contains("vars.GOSSNAB_AUDIENCE"),
+        "o destino e a audiência do notify vêm de variáveis do repo"
+    );
+}
+
+#[test]
+fn workflow_bump_depois_da_publicacao() {
+    // A guarda anti-fantasma (gossnab#135): a VERSION da main só
+    // anda DEPOIS de o pacote da versão atual estar publicado —
+    // bump antes da publicação é o mecanismo da versão fantasma.
+    let w = workflow();
+    let bump = bloco_job(&w, "version-bump:", None);
+    assert!(
+        bump.contains("needs: [publish]"),
+        "version-bump depende do publish, nunca do test sozinho"
+    );
+    assert!(
+        bump.contains("cccp gen-version"),
+        "o bump calcula a versão pela regra do cccp"
+    );
+    assert!(
+        bump.contains("[skip ci]"),
+        "o merge do bump carrega [skip ci] pra cadeia de bumps terminar nele"
     );
 }
 
