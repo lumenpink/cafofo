@@ -19,7 +19,7 @@
 use cafofo::config::Config;
 use cafofo::db::Database;
 use cafofo::indexer::{start_indexer, IndexerHandle};
-use cafofo::reconcile::{reconcile_scan, ReconcileOptions};
+use cafofo::reconcile::{reconcile_path, reconcile_scan, ReconcileOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -613,4 +613,326 @@ fn cli_reconcile_dry_run_depois_apply() {
         .get_file_by_storage_path("users/lumen/Drive/via-scp.txt")
         .unwrap()
         .is_some());
+}
+
+// --- ph7: mutação — testes que matam os sobreviventes da rodada -----
+// Rodada cargo-mutants sobre src/reconcile.rs (diff da branch):
+// 45 mutantes, 27 caught, 16 missed, 2 timeout (os de timeout são
+// mutantes das condições de parada da paginação, que penduram a
+// rodada — detectados por travamento, não sobreviventes limpos).
+// Os testes abaixo miram os missed matáveis; o único que fica é o
+// da fronteira do lote (`lote.len() >= LOTE`): trocar o operador só
+// muda quando o lote é despejado, sem efeito observável no relatório
+// — mutante equivalente no comportamento externo.
+
+// Tamanho registrado é o tamanho real, inclusive em arquivo maior
+// que o buffer de leitura do hash (mata +=/-=/*= de compute_size_and_sha256).
+#[test]
+fn tamanho_registrado_e_o_tamanho_real_em_arquivo_grande() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    let conteudo: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
+    grava(&storage, "users/lumen/Drive/grande.bin", &conteudo);
+
+    let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
+    assert!(rel
+        .registrados
+        .contains(&"users/lumen/Drive/grande.bin".to_string()));
+    let rec = b
+        .db
+        .get_file_by_storage_path("users/lumen/Drive/grande.bin")
+        .unwrap()
+        .expect("registrado");
+    assert_eq!(rec.file_size, conteudo.len() as i64);
+    assert_eq!(rec.sha256, sha256_hex(&conteudo));
+}
+
+// Par Zotero pelo outro lado: .prop sozinho também é par incompleto
+// (mata a deleção do braço "prop" de par_zotero_esperado).
+#[test]
+fn prop_sozinho_e_par_zotero_incompleto() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    grava(&storage, "users/lumen/zotero/XYZW9876.prop", b"prop-sem-zip");
+
+    let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
+    assert!(
+        rel.par_zotero_incompleto
+            .contains(&"users/lumen/zotero/XYZW9876.prop".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(b
+        .db
+        .get_file_by_storage_path("users/lumen/zotero/XYZW9876.prop")
+        .unwrap()
+        .is_none());
+}
+
+// Dono vazio não é dono: users//… é sem_dono (mata ||/&& de dono_e_rel).
+#[test]
+fn dono_vazio_e_sem_dono_no_reconcile_path() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    grava(&storage, "users/Drive/x.txt", b"x");
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users//Drive/x.txt",
+        None,
+        &opcoes_apply(),
+    );
+    assert!(
+        rel.sem_dono.contains(&"users//Drive/x.txt".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(rel.registrados.is_empty(), "relatório: {rel:?}");
+}
+
+// Dry-run sobre conteúdo ALTERADO não escreve: o banco fica com o
+// hash antigo (mata o ||/&& do ramo "conteúdo mudou" de processa_candidato).
+#[test]
+fn dry_run_com_conteudo_alterado_nao_atualiza_o_banco() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    let v1 = b"versao um";
+    grava(&storage, "users/lumen/Drive/mudou.txt", v1);
+    b.db.record_file(
+        "lumen",
+        "users/lumen/Drive/mudou.txt",
+        "mudou.txt",
+        v1.len() as i64,
+        &sha256_hex(v1),
+        "text/plain",
+    )
+    .unwrap();
+    grava(&storage, "users/lumen/Drive/mudou.txt", b"versao dois!");
+
+    let opts = ReconcileOptions {
+        dry_run: true,
+        stability_wait: Duration::from_millis(30),
+    };
+    let rel = reconcile_scan(&b.db, &storage, None, &opts);
+    assert!(
+        rel.registrados
+            .contains(&"users/lumen/Drive/mudou.txt".to_string()),
+        "relatório: {rel:?}"
+    );
+    let rec = b
+        .db
+        .get_file_by_storage_path("users/lumen/Drive/mudou.txt")
+        .unwrap()
+        .expect("registro continua");
+    assert_eq!(rec.sha256, sha256_hex(v1), "dry-run não pode escrever");
+}
+
+// Dry-run sobre tombstone não registra nem supera o tombstone
+// (mata o ||/&& do ramo do tombstone e a deleção do ! da limpeza).
+#[test]
+fn dry_run_sobre_tombstone_nao_registra_nem_supera() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    let agora = cafofo::conflicts::now_ms();
+    b.db.create_tombstone(
+        "lumen",
+        "Drive/volta.txt",
+        None,
+        agora,
+        agora + 86_400_000,
+        None,
+    )
+    .unwrap();
+    grava(&storage, "users/lumen/Drive/volta.txt", b"voltei no dry-run");
+
+    let opts = ReconcileOptions {
+        dry_run: true,
+        stability_wait: Duration::from_millis(30),
+    };
+    let rel = reconcile_scan(&b.db, &storage, None, &opts);
+    assert!(
+        rel.restaurados_sobre_tombstone
+            .contains(&"users/lumen/Drive/volta.txt".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(b
+        .db
+        .get_file_by_storage_path("users/lumen/Drive/volta.txt")
+        .unwrap()
+        .is_none());
+    assert!(b
+        .db
+        .get_tombstone("lumen", "Drive/volta.txt", cafofo::conflicts::now_ms())
+        .unwrap()
+        .is_some());
+}
+
+// reconcile_path direto: arquivo comum registra (mata guardas de
+// symlink/is_file trocadas em reconcile_path).
+#[test]
+fn reconcile_path_registra_arquivo_comum() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    grava(&storage, "users/lumen/Drive/dirigido.txt", b"um arquivo so");
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users/lumen/Drive/dirigido.txt",
+        None,
+        &opcoes_apply(),
+    );
+    assert!(
+        rel.registrados
+            .contains(&"users/lumen/Drive/dirigido.txt".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(rel.ignorados.is_empty(), "relatório: {rel:?}");
+    assert!(rel.erros.is_empty(), "relatório: {rel:?}");
+    assert!(b
+        .db
+        .get_file_by_storage_path("users/lumen/Drive/dirigido.txt")
+        .unwrap()
+        .is_some());
+}
+
+// reconcile_path direto: diretório e caminho inexistente dão o erro
+// nomeado, sem registrar nada (mata a guarda is_file forçada).
+#[test]
+fn reconcile_path_diretorio_e_inexistente_dao_erro_nomeado() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    std::fs::create_dir_all(storage.join("users/lumen/Drive")).unwrap();
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users/lumen/Drive",
+        None,
+        &opcoes_apply(),
+    );
+    assert_eq!(
+        rel.erros,
+        vec!["users/lumen/Drive: arquivo não encontrado".to_string()],
+        "relatório: {rel:?}"
+    );
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users/lumen/Drive/nada.txt",
+        None,
+        &opcoes_apply(),
+    );
+    assert_eq!(
+        rel.erros,
+        vec!["users/lumen/Drive/nada.txt: arquivo não encontrado".to_string()],
+        "relatório: {rel:?}"
+    );
+}
+
+// reconcile_path direto: symlink pra fora é reportado como tal e o
+// interno é ignorado (mata as guardas de classifica_symlink e a
+// guarda de symlink de reconcile_path).
+#[cfg(unix)]
+#[test]
+fn reconcile_path_classifica_symlinks() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    let fora = tempdir().unwrap();
+    let alvo_fora = fora.path().join("segredo.txt");
+    std::fs::write(&alvo_fora, b"fora").unwrap();
+    std::fs::create_dir_all(storage.join("users/lumen/Drive")).unwrap();
+    std::os::unix::fs::symlink(&alvo_fora, storage.join("users/lumen/Drive/fora.txt")).unwrap();
+    let alvo_dentro = grava(&storage, "users/lumen/Drive/real.txt", b"real");
+    std::os::unix::fs::symlink(&alvo_dentro, storage.join("users/lumen/Drive/dentro.txt")).unwrap();
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users/lumen/Drive/fora.txt",
+        None,
+        &opcoes_apply(),
+    );
+    assert_eq!(
+        rel.symlink_para_fora,
+        vec!["users/lumen/Drive/fora.txt".to_string()],
+        "relatório: {rel:?}"
+    );
+
+    let rel = reconcile_path(
+        &b.db,
+        &storage,
+        "users/lumen/Drive/dentro.txt",
+        None,
+        &opcoes_apply(),
+    );
+    assert_eq!(
+        rel.ignorados,
+        vec!["users/lumen/Drive/dentro.txt".to_string()],
+        "relatório: {rel:?}"
+    );
+    assert!(rel.symlink_para_fora.is_empty(), "relatório: {rel:?}");
+}
+
+// Varredura só de symlinks: total_visitados conta os links e o
+// interno cai em ignorados (mata o +=/*= do ramo de symlink da
+// varredura e a guarda de destino interno forçada pra falso).
+#[cfg(unix)]
+#[test]
+fn varredura_so_de_symlinks_conta_visitados_e_ignora_interno() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    let fora = tempdir().unwrap();
+    let alvo_fora = fora.path().join("segredo.txt");
+    std::fs::write(&alvo_fora, b"fora").unwrap();
+    std::fs::create_dir_all(storage.join("users/lumen/Drive")).unwrap();
+    std::os::unix::fs::symlink(&alvo_fora, storage.join("users/lumen/Drive/fora.txt")).unwrap();
+    // Alvo interno que não é arquivo do acervo (aponta pra raiz de
+    // outro usuário, diretório): o link é ignorado, não seguido.
+    std::fs::create_dir_all(storage.join("users/maria")).unwrap();
+    std::os::unix::fs::symlink(
+        storage.join("users/maria"),
+        storage.join("users/lumen/Drive/dentro"),
+    )
+    .unwrap();
+
+    let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
+    assert_eq!(rel.total_visitados, 2, "relatório: {rel:?}");
+    assert!(
+        rel.ignorados
+            .contains(&"users/lumen/Drive/dentro".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(
+        rel.symlink_para_fora
+            .contains(&"users/lumen/Drive/fora.txt".to_string()),
+        "relatório: {rel:?}"
+    );
+    assert!(rel.registrados.is_empty(), "relatório: {rel:?}");
+}
+
+// Sentido inverso paginado: mais de uma página de registros sem
+// arquivo é toda reportada (mata o avanço de offset da paginação).
+#[test]
+fn registro_sem_arquivo_atravessa_paginas() {
+    let b = bancada();
+    let storage = b.config.storage_dir.clone();
+    for i in 0..501 {
+        let canon = format!("users/lumen/Drive/fantasma{i:03}.txt");
+        b.db.record_file(
+            "lumen",
+            &canon,
+            &format!("fantasma{i:03}.txt"),
+            1,
+            &sha256_hex(format!("fantasma {i}").as_bytes()),
+            "text/plain",
+        )
+        .unwrap();
+    }
+
+    let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
+    assert_eq!(rel.registro_sem_arquivo.len(), 501, "relatório: {rel:?}");
+    assert!(rel
+        .registro_sem_arquivo
+        .contains(&"users/lumen/Drive/fantasma500.txt".to_string()));
 }
