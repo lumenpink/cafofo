@@ -638,11 +638,10 @@ fn tamanho_registrado_e_o_tamanho_real_em_arquivo_grande() {
     assert!(rel
         .registrados
         .contains(&"users/lumen/Drive/grande.bin".to_string()));
-    let rec = b
-        .db
-        .get_file_by_storage_path("users/lumen/Drive/grande.bin")
-        .unwrap()
-        .expect("registrado");
+    let rec =
+        b.db.get_file_by_storage_path("users/lumen/Drive/grande.bin")
+            .unwrap()
+            .expect("registrado");
     assert_eq!(rec.file_size, conteudo.len() as i64);
     assert_eq!(rec.sha256, sha256_hex(&conteudo));
 }
@@ -653,7 +652,11 @@ fn tamanho_registrado_e_o_tamanho_real_em_arquivo_grande() {
 fn prop_sozinho_e_par_zotero_incompleto() {
     let b = bancada();
     let storage = b.config.storage_dir.clone();
-    grava(&storage, "users/lumen/zotero/XYZW9876.prop", b"prop-sem-zip");
+    grava(
+        &storage,
+        "users/lumen/zotero/XYZW9876.prop",
+        b"prop-sem-zip",
+    );
 
     let rel = reconcile_scan(&b.db, &storage, None, &opcoes_apply());
     assert!(
@@ -675,13 +678,7 @@ fn dono_vazio_e_sem_dono_no_reconcile_path() {
     let storage = b.config.storage_dir.clone();
     grava(&storage, "users/Drive/x.txt", b"x");
 
-    let rel = reconcile_path(
-        &b.db,
-        &storage,
-        "users//Drive/x.txt",
-        None,
-        &opcoes_apply(),
-    );
+    let rel = reconcile_path(&b.db, &storage, "users//Drive/x.txt", None, &opcoes_apply());
     assert!(
         rel.sem_dono.contains(&"users//Drive/x.txt".to_string()),
         "relatório: {rel:?}"
@@ -718,11 +715,10 @@ fn dry_run_com_conteudo_alterado_nao_atualiza_o_banco() {
             .contains(&"users/lumen/Drive/mudou.txt".to_string()),
         "relatório: {rel:?}"
     );
-    let rec = b
-        .db
-        .get_file_by_storage_path("users/lumen/Drive/mudou.txt")
-        .unwrap()
-        .expect("registro continua");
+    let rec =
+        b.db.get_file_by_storage_path("users/lumen/Drive/mudou.txt")
+            .unwrap()
+            .expect("registro continua");
     assert_eq!(rec.sha256, sha256_hex(v1), "dry-run não pode escrever");
 }
 
@@ -742,7 +738,11 @@ fn dry_run_sobre_tombstone_nao_registra_nem_supera() {
         None,
     )
     .unwrap();
-    grava(&storage, "users/lumen/Drive/volta.txt", b"voltei no dry-run");
+    grava(
+        &storage,
+        "users/lumen/Drive/volta.txt",
+        b"voltei no dry-run",
+    );
 
     let opts = ReconcileOptions {
         dry_run: true,
@@ -803,13 +803,7 @@ fn reconcile_path_diretorio_e_inexistente_dao_erro_nomeado() {
     let storage = b.config.storage_dir.clone();
     std::fs::create_dir_all(storage.join("users/lumen/Drive")).unwrap();
 
-    let rel = reconcile_path(
-        &b.db,
-        &storage,
-        "users/lumen/Drive",
-        None,
-        &opcoes_apply(),
-    );
+    let rel = reconcile_path(&b.db, &storage, "users/lumen/Drive", None, &opcoes_apply());
     assert_eq!(
         rel.erros,
         vec!["users/lumen/Drive: arquivo não encontrado".to_string()],
