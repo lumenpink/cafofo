@@ -13,6 +13,12 @@ pub struct Config {
     pub internal_api_token: String,
     pub trusted_proxy_cidrs: Vec<String>,
     pub require_auth: bool,
+    /// Porta OIDC (#115): URL completa do endpoint userinfo do
+    /// provedor (Authelia). `None` = porta desligada, e um Bearer
+    /// que não é token de serviço segue ignorado como antes.
+    pub oidc_userinfo_url: Option<String>,
+    /// TTL do cache de validação OIDC, em segundos (padrão 60).
+    pub oidc_cache_ttl_secs: u64,
     pub pipelines: PipelinesConfig,
     pub pipeline_retry_base_ms: u64,
 }
@@ -42,6 +48,8 @@ impl Config {
             internal_api_token: "test-internal-token".to_string(),
             trusted_proxy_cidrs: default_trusted_proxy_cidrs(),
             require_auth: false,
+            oidc_userinfo_url: None,
+            oidc_cache_ttl_secs: 60,
             pipelines: PipelinesConfig::default(),
             pipeline_retry_base_ms: 20,
         };
@@ -83,6 +91,15 @@ impl Config {
         let require_auth = std::env::var("CAFOFO_REQUIRE_AUTH").ok().is_some_and(|v| {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
+        let oidc_userinfo_url = std::env::var("CAFOFO_OIDC_USERINFO_URL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let oidc_cache_ttl_secs = std::env::var("CAFOFO_OIDC_CACHE_TTL_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(60);
         let pipelines = std::env::var("CAFOFO_PIPELINES_CONFIG")
             .ok()
             .map(PathBuf::from)
@@ -110,6 +127,8 @@ impl Config {
             internal_api_token,
             trusted_proxy_cidrs,
             require_auth,
+            oidc_userinfo_url,
+            oidc_cache_ttl_secs,
             pipelines,
             pipeline_retry_base_ms,
         };

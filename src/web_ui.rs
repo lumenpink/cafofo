@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 use tokio_util::io::ReaderStream;
 
 use crate::api::AppState;
-use crate::auth::{audit_service_token, extract_identity, PeerIp};
+use crate::auth::{audit_access, extract_identity, PeerIp};
 use crate::webdav::SHARED_MOUNT_NAME;
 
 #[derive(Debug, Deserialize)]
@@ -49,12 +49,20 @@ pub async fn list_files_handler(
     headers: HeaderMap,
     Query(query): Query<ListFilesQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
 
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "GET /api/files",
@@ -255,12 +263,20 @@ pub async fn raw_file_handler(
     headers: HeaderMap,
     axum::extract::Path(path): axum::extract::Path<String>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
 
-    audit_service_token(&state.db, &identity, "GET /raw", Some(&path));
+    audit_access(&state.db, &identity, "GET /raw", Some(&path));
 
     if path.contains("..") {
         return (StatusCode::BAD_REQUEST, "Caminho inválido").into_response();

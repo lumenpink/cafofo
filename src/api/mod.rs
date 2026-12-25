@@ -1,5 +1,5 @@
 use crate::auth::{
-    audit_service_token, ensure_write_allowed, extract_identity, is_valid_username,
+    audit_access, ensure_write_allowed, extract_identity, is_valid_username,
     service_token_identity, PeerIp, RequestIdentity,
 };
 use crate::config::Config;
@@ -28,6 +28,8 @@ pub struct AppState {
     pub config: Config,
     pub fuxico: Arc<FuxicoClient>,
     pub vision: Arc<dyn crate::vision::VisionEmbedder>,
+    /// Porta OIDC (#115): `None` quando desligada na configuração.
+    pub oidc: Option<Arc<crate::oidc::OidcValidator>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -234,7 +236,7 @@ async fn check_file_head(
         Err(err) => return err.into_http_response(),
     };
     if let Some(identity) = &identity {
-        audit_service_token(&state.db, identity, "GET /api/files/check", Some(&hash));
+        audit_access(&state.db, identity, "GET /api/files/check", Some(&hash));
     }
     match resolve_checked_file(&state, identity.as_ref(), &hash, true) {
         Some(_) => StatusCode::OK.into_response(),
@@ -252,7 +254,7 @@ async fn check_file_get(
         Err(err) => return err.into_http_response(),
     };
     if let Some(identity) = &identity {
-        audit_service_token(&state.db, identity, "GET /api/files/check", Some(&hash));
+        audit_access(&state.db, identity, "GET /api/files/check", Some(&hash));
     }
     match resolve_checked_file(&state, identity.as_ref(), &hash, false) {
         Some(record) => (
@@ -290,7 +292,15 @@ async fn dedup_file_handler(
     headers: HeaderMap,
     Json(payload): Json<DedupFilePayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -298,7 +308,7 @@ async fn dedup_file_handler(
         return *resp;
     }
 
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "POST /api/files/dedup",
@@ -497,7 +507,7 @@ async fn get_sources_handler(State(state): State<AppState>, headers: HeaderMap) 
         Err(err) => return err.into_http_response(),
     };
     if let Some(identity) = &identity {
-        audit_service_token(&state.db, identity, "GET /api/files/sources", None);
+        audit_access(&state.db, identity, "GET /api/files/sources", None);
     }
 
     if let Some(identity) = identity.filter(|id| id.is_service_token()) {
@@ -548,7 +558,7 @@ async fn get_files_by_source_handler(
         Err(err) => return err.into_http_response(),
     };
     if let Some(identity) = &identity {
-        audit_service_token(
+        audit_access(
             &state.db,
             identity,
             "GET /api/files/by-source",
@@ -596,7 +606,15 @@ async fn search_handler(
     headers: HeaderMap,
     Query(query): Query<SearchQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -612,7 +630,7 @@ async fn search_handler(
         }
     };
 
-    audit_service_token(&state.db, &identity, "GET /api/search", Some(&q));
+    audit_access(&state.db, &identity, "GET /api/search", Some(&q));
 
     let accessible_slugs: Vec<String> = state
         .db
@@ -809,7 +827,15 @@ async fn create_share_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateSharePayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -817,7 +843,7 @@ async fn create_share_handler(
         return *resp;
     }
 
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "POST /api/shares",
@@ -996,7 +1022,7 @@ async fn revoke_share_handler(
         }
     };
     if let Some(identity) = &identity {
-        audit_service_token(
+        audit_access(
             &state.db,
             identity,
             "DELETE /api/shares",
@@ -1112,7 +1138,15 @@ async fn list_shared_folders_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1138,14 +1172,22 @@ async fn create_shared_folder_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateSharedFolderPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
     if let Err(resp) = ensure_write_allowed(&identity) {
         return *resp;
     }
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "POST /api/shared-folders",
@@ -1186,14 +1228,22 @@ async fn grant_shared_folder_acl_handler(
     Path(slug): Path<String>,
     Json(payload): Json<GrantSharedFolderAclPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
     if let Err(resp) = ensure_write_allowed(&identity) {
         return *resp;
     }
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "POST /api/shared-folders/acl",
@@ -1400,7 +1450,15 @@ async fn list_pinned_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1434,7 +1492,15 @@ async fn pin_folder_handler(
     headers: HeaderMap,
     Json(payload): Json<PinFolderPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1455,7 +1521,7 @@ async fn pin_folder_handler(
         )
             .into_response();
     }
-    audit_service_token(&state.db, &identity, "PUT /api/sync/pinned", Some(&path));
+    audit_access(&state.db, &identity, "PUT /api/sync/pinned", Some(&path));
     match state
         .db
         .pin_folder(&identity.user_id, &payload.device_id, &path)
@@ -1479,7 +1545,15 @@ async fn unpin_folder_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1527,7 +1601,15 @@ async fn sync_manifest_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1609,7 +1691,15 @@ async fn sync_upload_handler(
     Path(path): Path<String>,
     body: axum::body::Bytes,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1627,7 +1717,7 @@ async fn sync_upload_handler(
         header_str(&headers, "x-cafofo-declared-mtime").and_then(|v| v.parse::<i64>().ok());
     let base = header_str(&headers, "x-cafofo-base-sha256");
     let device = header_str(&headers, "x-cafofo-device-id");
-    audit_service_token(&state.db, &identity, "PUT /api/sync/files", Some(&rel));
+    audit_access(&state.db, &identity, "PUT /api/sync/files", Some(&rel));
     match crate::conflicts::adjudicate_upload(
         &state.db,
         &state.config.storage_dir,
@@ -1664,7 +1754,15 @@ async fn list_conflicts_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1721,7 +1819,15 @@ async fn download_loser_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1769,7 +1875,15 @@ async fn restore_conflict_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1803,7 +1917,15 @@ async fn discard_conflict_handler(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1834,7 +1956,15 @@ async fn get_retention_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1868,7 +1998,15 @@ async fn set_retention_handler(
     headers: HeaderMap,
     Json(payload): Json<RetentionPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1882,7 +2020,7 @@ async fn set_retention_handler(
         )
             .into_response();
     }
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "PUT /api/sync/retention",
@@ -1923,7 +2061,15 @@ async fn list_favorites_handler(
     PeerIp(peer_ip): PeerIp,
     headers: HeaderMap,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1969,7 +2115,15 @@ async fn set_favorite_response(
     raw_path: &str,
     favorite: bool,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -1983,7 +2137,7 @@ async fn set_favorite_response(
         )
             .into_response();
     };
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         if favorite {
@@ -2022,7 +2176,15 @@ async fn delete_everywhere_handler(
     Path(path): Path<String>,
     Query(query): Query<DeleteEverywhereQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -2056,7 +2218,7 @@ async fn delete_everywhere_handler(
             .into_response();
     }
     let device_id = query.device_id.as_deref().filter(|d| valid_device_id(d));
-    audit_service_token(
+    audit_access(
         &state.db,
         &identity,
         "DELETE /api/sync/files (apagar em todos)",
@@ -2099,7 +2261,15 @@ async fn list_tombstones_handler(
     headers: HeaderMap,
     Query(query): Query<PinnedQuery>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
@@ -2153,7 +2323,15 @@ async fn ack_tombstones_handler(
     headers: HeaderMap,
     Json(payload): Json<AckTombstonesPayload>,
 ) -> Response {
-    let identity = match extract_identity(&state.config, &state.db, peer_ip, &headers) {
+    let identity = match extract_identity(
+        &state.config,
+        &state.db,
+        state.oidc.as_deref(),
+        peer_ip,
+        &headers,
+    )
+    .await
+    {
         Ok(id) => id,
         Err(err) => return err.into_http_response(),
     };
