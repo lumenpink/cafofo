@@ -131,7 +131,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "cafofo"
-version = "0.3.0-dev.107+20261206.bb6dd59"
+version = "0.3.0-dev.276+20261225.c1d3fe4"
 dependencies = [
  "axum",
  "bytes",

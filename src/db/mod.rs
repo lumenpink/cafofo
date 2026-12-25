@@ -1653,6 +1653,28 @@ impl Database {
         Ok(list)
     }
 
+    /// Página de `storage_path` de todos os registros, em ordem —
+    /// pra conferências em streaming sobre o banco inteiro, como o
+    /// sentido inverso da reconciliação (#143).
+    pub fn list_file_paths_paged(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT storage_path FROM files ORDER BY storage_path ASC LIMIT ?1 OFFSET ?2",
+        )?;
+        let rows = stmt.query_map(params![limit as i64, offset as i64], |row| {
+            row.get::<_, String>(0)
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
     /// Arquivos da usuária para o manifesto de sync (#59).
     pub fn list_user_files(&self, user_id: &str) -> Result<Vec<FileRecord>, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();

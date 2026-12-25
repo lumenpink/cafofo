@@ -21,6 +21,13 @@ pub struct Config {
     pub oidc_cache_ttl_secs: u64,
     pub pipelines: PipelinesConfig,
     pub pipeline_retry_base_ms: u64,
+    /// Varredura periódica de reconciliação disco → banco (#143):
+    /// intervalo em segundos; 0 = desligada (o padrão — a
+    /// reconciliação é manual, via `cafofo reconcile`).
+    pub reconcile_interval_secs: u64,
+    /// Janela de estabilidade (tamanho+mtime) da reconciliação
+    /// (#143), em milissegundos (padrão 1000).
+    pub reconcile_stability_ms: u64,
 }
 
 fn default_trusted_proxy_cidrs() -> Vec<String> {
@@ -52,6 +59,8 @@ impl Config {
             oidc_cache_ttl_secs: 60,
             pipelines: PipelinesConfig::default(),
             pipeline_retry_base_ms: 20,
+            reconcile_interval_secs: 0,
+            reconcile_stability_ms: 1000,
         };
         std::fs::create_dir_all(&cfg.storage_dir).expect("Failed to create test storage dir");
         std::fs::create_dir_all(cfg.shared_root()).expect("Failed to create shared dir");
@@ -111,6 +120,15 @@ impl Config {
             .and_then(|v| v.trim().parse::<u64>().ok())
             .filter(|&v| v > 0)
             .unwrap_or(2000);
+        let reconcile_interval_secs = std::env::var("CAFOFO_RECONCILE_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        let reconcile_stability_ms = std::env::var("CAFOFO_RECONCILE_STABILITY_MS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(1000);
 
         if let Some(parent) = db_path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -131,6 +149,8 @@ impl Config {
             oidc_cache_ttl_secs,
             pipelines,
             pipeline_retry_base_ms,
+            reconcile_interval_secs,
+            reconcile_stability_ms,
         };
         let _ = std::fs::create_dir_all(&cfg.storage_dir);
         let _ = std::fs::create_dir_all(cfg.shared_root());

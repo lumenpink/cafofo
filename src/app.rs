@@ -43,6 +43,34 @@ pub async fn create_app(
         pipeline_notify.clone(),
     );
 
+    // Reconciliação periódica (#143): opção desligada por padrão
+    // (CAFOFO_RECONCILE_INTERVAL_SECS=0). Ligada, roda a mesma
+    // varredura do comando manual — uma na partida, em background, e
+    // depois a cada intervalo. Sem a opção, a partida não reconcilia.
+    if config.reconcile_interval_secs > 0 {
+        let db_rec = db.clone();
+        let storage_rec = config.storage_dir.clone();
+        let indexer_rec = indexer_handle.clone();
+        let intervalo = std::time::Duration::from_secs(config.reconcile_interval_secs);
+        let opts_rec = crate::reconcile::ReconcileOptions {
+            dry_run: false,
+            stability_wait: std::time::Duration::from_millis(config.reconcile_stability_ms),
+        };
+        tokio::spawn(async move {
+            loop {
+                let db2 = db_rec.clone();
+                let storage2 = storage_rec.clone();
+                let indexer2 = indexer_rec.clone();
+                let opts2 = opts_rec.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::reconcile::reconcile_scan(&db2, &storage2, Some(&indexer2), &opts2)
+                })
+                .await;
+                tokio::time::sleep(intervalo).await;
+            }
+        });
+    }
+
     let lock_system = (*MemLs::new()).clone();
 
     let oidc = crate::oidc::OidcValidator::from_config(&config).map(Arc::new);

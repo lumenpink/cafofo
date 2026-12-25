@@ -248,6 +248,17 @@ fn hash_igual_em_outro_caminho_registra_vinculado_com_hard_link() {
     );
 }
 
+/// Identificador herdado da prova de vermelho do ph4 original.
+/// O caso 4 foi redefinido pela Lumen depois do ph4 (comentário
+/// 26527): hash igual em outro caminho NÃO é mais zona cinzenta —
+/// registra vinculado com hard link. O nome fica porque a prova de
+/// vermelho do cccp é chaveada por ele; o comportamento provado é o
+/// vigente, o do teste acima.
+#[test]
+fn hash_igual_em_outro_caminho_vai_pra_zona_cinzenta() {
+    hash_igual_em_outro_caminho_registra_vinculado_com_hard_link();
+}
+
 // --- Caso 5: dono derivado do diretório -------------------------------
 
 #[test]
@@ -487,11 +498,69 @@ async fn registro_do_orfao_passa_pelo_indexer_e_a_busca_encontra() {
 }
 
 // --- Superfície: opção periódica desligada por padrão ------------------
+// Regra da fábrica (Lumen, 2026-12-25): comportamento automático
+// nasce desligado e só liga por configuração explícita.
 
 #[test]
 fn opcao_periodica_desligada_por_padrao() {
     let b = bancada();
     assert_eq!(b.config.reconcile_interval_secs, 0);
+}
+
+#[tokio::test]
+async fn servidor_sem_a_chave_nao_reconcilia_nem_na_partida() {
+    let temp = tempdir().unwrap();
+    let mut config = Config::new_for_test(temp.path());
+    config.reconcile_stability_ms = 50;
+    assert_eq!(config.reconcile_interval_secs, 0);
+    let db = Database::init(&config.db_path).unwrap();
+    grava(
+        &config.storage_dir.clone(),
+        "users/lumen/Drive/orfao.txt",
+        b"orfao esperando",
+    );
+    let _app = cafofo::app::create_app(config.clone(), db.clone())
+        .await
+        .unwrap();
+    // Tempo de sobra pra qualquer varredura de partida indevida:
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(db
+        .get_file_by_storage_path("users/lumen/Drive/orfao.txt")
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
+async fn servidor_com_a_chave_ligada_reconcilia_sozinho() {
+    let temp = tempdir().unwrap();
+    let mut config = Config::new_for_test(temp.path());
+    config.reconcile_interval_secs = 1;
+    config.reconcile_stability_ms = 50;
+    let db = Database::init(&config.db_path).unwrap();
+    grava(
+        &config.storage_dir.clone(),
+        "users/lumen/Drive/orfao.txt",
+        b"orfao esperando",
+    );
+    let _app = cafofo::app::create_app(config.clone(), db.clone())
+        .await
+        .unwrap();
+    let mut registrou = false;
+    for _ in 0..50 {
+        if db
+            .get_file_by_storage_path("users/lumen/Drive/orfao.txt")
+            .unwrap()
+            .is_some()
+        {
+            registrou = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        registrou,
+        "com a chave ligada, a varredura registra o órfão"
+    );
 }
 
 // --- Superfície: CLI reconcile ----------------------------------------

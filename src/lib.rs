@@ -10,6 +10,7 @@ pub mod indexer;
 pub mod offload;
 pub mod oidc;
 pub mod pipelines;
+pub mod reconcile;
 pub mod s3;
 pub mod service_tokens;
 pub mod sync;

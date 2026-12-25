@@ -312,6 +312,54 @@ fn run_updater_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> 
     Ok(true)
 }
 
+/// CLI de reconciliação disco → banco (#143): `cafofo reconcile
+/// [--dry-run|--apply]`. Sem flag é dry-run — o modo aplicar é
+/// explícito. Imprime o relatório em JSON no stdout e não sobe o
+/// servidor. O worker de indexação é levantado só pra rodada, pra o
+/// registro do órfão passar pelo mesmo caminho dos uploads
+/// (registro em `files` + enqueue); encerrado ao fim da varredura.
+async fn run_reconcile_cli(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
+    if args.get(1).map(String::as_str) != Some("reconcile") {
+        return Ok(false);
+    }
+    let mut dry_run = true;
+    for arg in &args[2..] {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            "--apply" => dry_run = false,
+            other => return Err(format!("argumento desconhecido: {other}").into()),
+        }
+    }
+
+    let config = Config::from_env();
+    let db = Database::init(&config.db_path)?;
+
+    let (indexer_tx, indexer_rx) = tokio::sync::mpsc::channel(512);
+    let indexer_handle = cafofo::indexer::IndexerHandle::new(indexer_tx);
+    let vision = cafofo::vision::create_default_embedder();
+    let worker =
+        cafofo::indexer::start_indexer(indexer_rx, db.clone(), config.storage_dir.clone(), vision);
+
+    let opts = cafofo::reconcile::ReconcileOptions {
+        dry_run,
+        stability_wait: std::time::Duration::from_millis(config.reconcile_stability_ms),
+    };
+    let db_scan = db.clone();
+    let storage_scan = config.storage_dir.clone();
+    let handle_scan = indexer_handle.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        cafofo::reconcile::reconcile_scan(&db_scan, &storage_scan, Some(&handle_scan), &opts)
+    })
+    .await?;
+
+    // Fecha a fila e espera o worker drenar a indexação da rodada.
+    drop(indexer_handle);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(30), worker).await;
+
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(true)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
@@ -328,6 +376,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if run_service_token_cli(&args)? {
+        return Ok(());
+    }
+    if run_reconcile_cli(&args).await? {
         return Ok(());
     }
 
